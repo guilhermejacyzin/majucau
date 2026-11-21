@@ -100,6 +100,9 @@ func TestProductionHTTPCallsUseReviewedPaths(t *testing.T) {
 		"internal/integrations/googledrive/client.go:withGETRetry":             {"httpretry.Do"},
 		"internal/integrations/googledrive/auth.go:RoundTrip":                  {"t.base.RoundTrip"},
 		"internal/ipc/namedpipe_windows.go:close":                              {"p.once.Do"},
+		// The DRE category map is loaded once from an embedded local JSON file;
+		// this synchronization call performs no HTTP request and has no retry semantics.
+		"internal/financial/dre_category_map.go:loadDRECategoryMap": {"dreCategoryMapOnce.Do"},
 	}
 	for key, calls := range observed {
 		want, ok := approved[key]

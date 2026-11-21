@@ -1431,3 +1431,17 @@ reconciliar os registros originais, por lançamento, com a matriz de setembro e
 validar um snapshot real. Não alterei arquivos financeiros de entrada. A
 exportação examinada tem SHA-256
 `E1BCA886BCF1794CD79A213D38235C9F91BCA915149D6AC323926111BAECBB61`.
+
+### Mapa versionado das categorias da DRE — 21/11/2026
+
+Transformei em configuração executável as 76 regras da seção 10 do manual
+aprovado: categoria Bling → linha da DRE, origens permitidas e marcação de
+categorias pai como subtotais. O carregador valida o mapa e impede que ID
+desconhecido, não canônico ou sentinela entre silenciosamente. Os IDs −1 e −2
+continuam reservados aos motores próprios de CMV e custo de envios. `go test
+./internal/financial` passou. Este passo não usa o mapa para montar valores
+reais: o catálogo Bling ainda precisa ser comparado, os detalhes de Receber e a
+categoria/direção dos movimentos de Caixa ainda precisam chegar ao importador,
+e as contribuições/snapshot DRE seguem sem ligação. O gate, a homologação e os
+percentuais BK-066/BK-067 permanecem iguais. Detalhes em
+[`DRE-IMPLEMENTATION-AND-HANDOFF-2026-11-21.md`](evidence/DRE-IMPLEMENTATION-AND-HANDOFF-2026-11-21.md).

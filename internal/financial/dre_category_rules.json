@@ -1,0 +1,765 @@
+{
+  "version": 1,
+  "source": "docs/source/Manual_DRE_Intelligence_Majucau_Dev.md §10",
+  "rules": [
+    {
+      "id": "12805089610",
+      "name": "Venda de produtos",
+      "line_code": "RECEITA_OPERACIONAL_BRUTA",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14675501032",
+      "name": "DAS",
+      "line_code": "DAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14712313565",
+      "name": "GNRE",
+      "line_code": "GNRE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14662426036",
+      "name": "ICMS - ST",
+      "line_code": "ICMS_ST",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14708854913",
+      "name": "Despesas Tributárias",
+      "line_code": "OUTROS_TRIBUTOS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089623",
+      "name": "Descontos Incondicional",
+      "line_code": "DESCONTOS_INCONDICIONAL",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089649",
+      "name": "Água",
+      "line_code": "OCUPACAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089652",
+      "name": "Aluguel",
+      "line_code": "OCUPACAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089657",
+      "name": "Energia elétrica",
+      "line_code": "OCUPACAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089663",
+      "name": "Material de escritório",
+      "line_code": "CONSUMO_E_MANUTENCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14709805883",
+      "name": "Viagens",
+      "line_code": "VIAGENS_E_TRANSPORTE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14654434674",
+      "name": "Associação",
+      "line_code": "OUTRAS_DESPESAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089677",
+      "name": "Internet",
+      "line_code": "OCUPACAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089632",
+      "name": "Alimentação",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "CASH_MOVEMENT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14574663307",
+      "name": "Contabilidade",
+      "line_code": "SERVICOS_PROFISSIONAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089659",
+      "name": "Limpeza",
+      "line_code": "CONSUMO_E_MANUTENCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14742571971",
+      "name": "Manutenção",
+      "line_code": "CONSUMO_E_MANUTENCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089666",
+      "name": "Material de uso e consumo",
+      "line_code": "CONSUMO_E_MANUTENCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14651501556",
+      "name": "Seguro fiança aluguel",
+      "line_code": "OCUPACAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089669",
+      "name": "Serviços de terceiros",
+      "line_code": "SERVICOS_PROFISSIONAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089672",
+      "name": "Software",
+      "line_code": "SOFTWARE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14710254275",
+      "name": "Transporte Adm",
+      "line_code": "VIAGENS_E_TRANSPORTE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723831735",
+      "name": "Salários Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089689",
+      "name": "Salários Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14710985091",
+      "name": "INSS",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": true
+    },
+    {
+      "id": "14723834711",
+      "name": "INSS Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723834712",
+      "name": "INSS Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723832882",
+      "name": "Provisões Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": true
+    },
+    {
+      "id": "14711102848",
+      "name": "Provisões Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": true
+    },
+    {
+      "id": "14723833327",
+      "name": "13º administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723833329",
+      "name": "FGTS Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14724551786",
+      "name": "Férias Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723833524",
+      "name": "Rescisões e Distratos Administativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14711102849",
+      "name": "13º Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14710985090",
+      "name": "FGTS Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14711102850",
+      "name": "Férias Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14708862679",
+      "name": "Rescisões e Distratos Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14676619729",
+      "name": "Acrescimo",
+      "line_code": "RECEITA_FINANCEIRA",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14667746967",
+      "name": "Degustação",
+      "line_code": "OUTRAS_DESP_COMERCIAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14622282327",
+      "name": "Desconto comercial",
+      "line_code": "OUTRAS_DESP_COMERCIAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "13420258281",
+      "name": "Empréstimos pagos",
+      "line_code": "DESPESA_FINANCEIRA",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14708862678",
+      "name": "Exames",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14651924946",
+      "name": "Feiras",
+      "line_code": "OUTRAS_DESP_COMERCIAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14676620728",
+      "name": "Multa",
+      "line_code": "DESPESA_FINANCEIRA",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14712110952",
+      "name": "Parcelamento Simples Nacional",
+      "line_code": "OUTRAS_DESPESAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089685",
+      "name": "Plano de saúde",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "13617374919",
+      "name": "Promotoria de Vendas",
+      "line_code": "PROMOTORIA_DE_VENDAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14719210154",
+      "name": "Pró Labore",
+      "line_code": "PRO_LABORE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14686015776",
+      "name": "Rapel",
+      "line_code": "OUTRAS_DESP_COMERCIAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14711009838",
+      "name": "Retirada de Lucro",
+      "line_code": "RETIRADA_DE_LUCRO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14708873118",
+      "name": "Treinamento e Capacitação",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089690",
+      "name": "Vale alimentação",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": true
+    },
+    {
+      "id": "14723833588",
+      "name": "Vale Alimentação Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723833587",
+      "name": "Vale Alimentação administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089691",
+      "name": "Vale transporte",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": true
+    },
+    {
+      "id": "14723835713",
+      "name": "Vale transporte Produção",
+      "line_code": "MAO_DE_OBRA_PRODUCAO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14723835712",
+      "name": "Vale transporte Administrativo",
+      "line_code": "MAO_DE_OBRA_ADMINISTRATIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14012222439",
+      "name": "Rendimentos",
+      "line_code": "RECEITA_FINANCEIRA",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "13410620780",
+      "name": "Marketing / Publicidade",
+      "line_code": "MARKETING",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14653668920",
+      "name": "Uniformes",
+      "line_code": "BENEFICIOS_GERAIS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14708855109",
+      "name": "Outras Despesas",
+      "line_code": "OUTRAS_DESPESAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14676994636",
+      "name": "Juros Recebidos",
+      "line_code": "RECEITA_FINANCEIRA",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089622",
+      "name": "Devoluções de vendas",
+      "line_code": "DEVOLUCOES_DE_VENDAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "13410775589",
+      "name": "CAPEX",
+      "line_code": "EQUIPAMENTOS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14697197416",
+      "name": "Frete pago por cliente",
+      "line_code": "FRETE_PAGO_POR_CLIENTE",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14636464955",
+      "name": "Frete pago Majucau",
+      "line_code": "FRETE_PAGO_MAJUCAU",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089640",
+      "name": "Comissões",
+      "line_code": "COMISSOES",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14651548827",
+      "name": "Receita diversas",
+      "line_code": "OUTRAS_RECEITAS",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089692",
+      "name": "Juros pagos",
+      "line_code": "DESPESA_FINANCEIRA",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "12805089618",
+      "name": "Indenização de seguro",
+      "line_code": "OUTRAS_RECEITAS",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14742487763",
+      "name": "Frete pago pelo cliente - reenvio",
+      "line_code": "FRETE_PAGO_POR_CLIENTE",
+      "allowed_sources": [
+        "RECEIVABLE_TITLE",
+        "CASH_CREDIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14742571775",
+      "name": "Edifícios e Construções",
+      "line_code": "EDIFICIOS_E_CONSTRUCOES",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14742571578",
+      "name": "Maquinário produtivo",
+      "line_code": "MAQUINARIO_PRODUTIVO",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14742571776",
+      "name": "Tecnologia",
+      "line_code": "TECNOLOGIA",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14744260089",
+      "name": "Móveis e Utensílios",
+      "line_code": "MOVEIS_E_UTENSILIOS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    },
+    {
+      "id": "14648938031",
+      "name": "Taxas de Marketplaces",
+      "line_code": "TAXAS_DE_VENDAS",
+      "allowed_sources": [
+        "PAYABLE_TITLE",
+        "CASH_DEBIT"
+      ],
+      "parent_subtotal": false
+    }
+  ]
+}

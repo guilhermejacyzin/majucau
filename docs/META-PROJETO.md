@@ -1439,7 +1439,8 @@ aprovado: categoria Bling → linha da DRE, origens permitidas e marcação de
 categorias pai como subtotais. O carregador valida o mapa e impede que ID
 desconhecido, não canônico ou sentinela entre silenciosamente. Os IDs −1 e −2
 continuam reservados aos motores próprios de CMV e custo de envios. `go test
-./internal/financial` passou. Este passo não usa o mapa para montar valores
+./internal/financial` passou; o teste compara ID, nome, linha, fontes e subtotal
+de cada uma das 76 categorias ao manual aprovado. Este passo não usa o mapa para montar valores
 reais: o catálogo Bling ainda precisa ser comparado, os detalhes de Receber e a
 categoria/direção dos movimentos de Caixa ainda precisam chegar ao importador,
 e as contribuições/snapshot DRE seguem sem ligação. O gate, a homologação e os

@@ -186,3 +186,7 @@ A sincronização independente de Contas Financeiras, executada depois de tornar
 ### Mapeamento confirmado pela responsável — 23/11/2026
 
 O card **Recebidos** deve refletir a origem escolhida no Bling em: **Contas a Receber → Recebimento → conta Itaú → filtro Recebidas**. A base do valor e da lista detalhada é a data de liquidação e o valor efetivamente recebido líquido; não usar valor bruto, vencimento, saldo do banco ou total de Contas a Pagar. Contas a Pagar é outra tela e outra origem, sem participação neste cálculo. A camada T03 já exibe esse mapeamento nos detalhes e não publica valor confirmado enquanto a API não fornecer os dados e a identificação da conta.
+
+### Verificação do card após a reclamação de valor zerado — 23/11/2026
+
+Inspecionei a janela Wails em execução na T03. Na versão atual, `TOTAL RECEBIDO` aparece como `—` e informa “Recebimento não confirmado pela API · Itaú”; não aparece como `R$ 0,00`. O snapshot do worker também retorna `receivables_received.state=UNAVAILABLE`. Portanto, o resultado continua ausente e não pode ser tratado como zero confirmado. Corrigi o vínculo da T03 para ler `receivables_received` explicitamente, separado de `receipts_month` (métrica de movimentos bancários), e acrescentei um teste que impede o total bancário mensal de ser usado como substituto. Isso corrige a separação de origem, mas não cria o valor de recebimentos: o Bling negou HTTP 403 para Borderôs e Contas Financeiras. A sincronização com esses escopos continua necessária para preencher o card e seus detalhes.

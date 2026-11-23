@@ -358,7 +358,7 @@ function metricForCard(screen: MockupScreenKey, label: string, snapshot?: Dashbo
   if (screen === 'executive' && label === 'A RECEBER') return snapshot.cash_flow?.inflows_next_60_days
   if (screen === 'executive' && label === 'A PAGAR') return snapshot.cash_flow?.outflows_next_60_days
   if (screen === 'receivables' && label === 'TOTAL A RECEBER') return snapshot.receivables
-  if (screen === 'receivables' && label === 'TOTAL RECEBIDO') return snapshot.receipts_month
+  if (screen === 'receivables' && label === 'TOTAL RECEBIDO') return snapshot.receivables_received
   if (screen === 'receivables' && label === 'EM ATRASO') return snapshot.receivables_overdue
   if (screen === 'receivables' && label === 'PIX') return snapshot.receivables_by_method?.pix
   if (screen === 'receivables' && label === 'BOLETOS') return snapshot.receivables_by_method?.boleto
@@ -919,7 +919,7 @@ export function MockupDashboard({ screen, snapshot, dreMemoryAdapter, onNavigate
     }
     if (screen !== 'receivables') return mapped
     const metric = card.label === 'TOTAL A RECEBER' ? selectedReceivableMetric : card.label === 'EM ATRASO' ? selectedOverdueMetric : card.label === 'TOTAL RECEBIDO' ? selectedReceivedMetric : undefined
-    return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, supporting: card.label === 'TOTAL RECEBIDO' ? (metric.state === 'UNAVAILABLE' ? 'Recebimento não confirmado pela API · Itaú' : `Recebido líquido do Itaú de ${receivableRangeLabel}`) : card.label === 'EM ATRASO' ? `Vencidos de ${receivableRangeLabel}, até ${currentDate}` : `Valor líquido de ${receivableRangeLabel}` } : mapped
+    return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, ...(card.label === 'TOTAL RECEBIDO' ? { displayValue: undefined } : {}), supporting: card.label === 'TOTAL RECEBIDO' ? (metric.state === 'UNAVAILABLE' ? 'Recebimento não confirmado pela API · Itaú' : `Recebido líquido do Itaú de ${receivableRangeLabel}`) : card.label === 'EM ATRASO' ? `Vencidos de ${receivableRangeLabel}, até ${currentDate}` : `Valor líquido de ${receivableRangeLabel}` } : mapped
   })
   const lowerCards = config.lower
     .filter((card) => screen !== 'dre' || card.label !== 'UNMAPPED')

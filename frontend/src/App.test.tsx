@@ -359,6 +359,25 @@ describe('shell financeiro', () => {
     expect(screen.getByText(/Última sincronização:/)).toHaveTextContent('Última sincronização: —')
   })
 
+  it('não usa o total bancário mensal como substituto de TOTAL RECEBIDO', async () => {
+    const dashboardSnapshotAdapter: DashboardSnapshotAdapter = {
+      getSnapshot: async () => ({
+        ...await snapshotAdapterFor().getSnapshot(),
+        receipts_month: { value: '0.0000', state: 'CONFIRMED', source_system: 'BLING' },
+        receivables_received: { state: 'UNAVAILABLE', source_system: 'BLING CONTAS A RECEBER' },
+        receipt_rows: [],
+      }),
+    }
+    const user = userEvent.setup()
+    render(<App bootstrapAdapter={adapterFor(connectedBootstrap)} dashboardSnapshotAdapter={dashboardSnapshotAdapter} />)
+    await screen.findByRole('heading', { name: 'Visão Executiva' })
+    await user.click(screen.getByRole('button', { name: 'Contas a Receber' }))
+    const receivedCard = screen.getByText('TOTAL RECEBIDO').closest('article')
+    expect(receivedCard).toHaveTextContent('—')
+    expect(receivedCard).not.toHaveTextContent('R$ 0,00')
+    expect(receivedCard).toHaveTextContent('Recebimento não confirmado pela API · Itaú')
+  })
+
   it('atualiza o painel ao voltar da área de Integrações', async () => {
     const user = userEvent.setup()
     let snapshotReads = 0

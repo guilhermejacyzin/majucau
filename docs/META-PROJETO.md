@@ -1,5 +1,30 @@
 # Meta do Majucau
 
+## Estado mais recente — 23/11/2026
+
+Leia primeiro a [passagem operacional de 23/11](evidence/PROJECT-STATE-HANDOFF-2026-11-23.md);
+ela supersede notas anteriores quando houver divergência sobre o estado
+corrente. Na abertura do executável mais recente, a T06/DRE estava vazia
+(quatro cards sem valor e última sincronização em branco). PostgreSQL estava
+ativo, mas não havia worker Majucau em execução; essa é uma hipótese para
+investigação, não causa confirmada. Nenhuma cópia de executável foi excluída,
+pois ainda falta abrir e conferir a versão correta com dados.
+
+A responsável também relata que T03/T04 continuam mostrando resultados de
+datas fora do período do painel e dados antigos. O código contém filtro
+inclusivo De/Até por vencimento e detalhes derivados das mesmas linhas, mas
+essa reclamação ainda precisa ser reproduzida na instância que ela vê. T03
+Recebido permanece sem valor confirmado: a última leitura falhou com HTTP 403
+em Borderôs e Contas Financeiras. Não tratar indisponível como zero nem usar
+saldo bancário como substituto.
+
+A documentação atualizada não declara T03, T04 ou DRE homologadas. Próximas
+ações: identificar o binário e worker compatíveis com o banco de dados
+esperado; confirmar a existência/identidade do snapshot; reproduzir os
+intervalos incorretos em T03/T04; resolver a autorização para Recebidos; depois
+concluir a DRE conforme o manual e apresentar a memória de cálculo. O registro
+detalhado, com evidências e ordem de trabalho, está no documento de passagem.
+
 ## Ordem e situação da T06 → T03 — 22/11/2026
 
 A responsável determinou concluir a DRE antes de voltar ao card **TOTAL RECEBIDO**

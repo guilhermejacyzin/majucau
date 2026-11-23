@@ -288,6 +288,7 @@ describe('atalhos da Visão Executiva para as telas de origem', () => {
     expect(weekly).toHaveTextContent('Saldo inicial')
     expect(weekly).not.toHaveTextContent('Ajuste de saldo')
     expect(weekly).toHaveTextContent('Saldo acumulado')
+    expect(within(weekly).queryByRole('columnheader', { name: 'Total' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'SEMANA CRÍTICA' }).closest('section')).toHaveTextContent('08/11–14/11')
   })
 

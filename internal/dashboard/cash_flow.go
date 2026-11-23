@@ -24,42 +24,6 @@ SELECT checkpoint.connection_id::text, checkpoint.account_source_id,
  LIMIT 1
 `
 
-const reconciledCashMovementDeltaSQL = `
-WITH current_reconciliation_batch AS (
-  SELECT id, connection_id
-    FROM integration_sync_batches
-   WHERE correlation_id = $1 AND connection_id = $5::uuid AND resource = 'caixas.conciliadas'
-     AND status = 'SUCCESS' AND data_stage = 'NORMALIZED'
-   ORDER BY finished_at DESC NULLS LAST, id DESC LIMIT 1
-), current_movement_batch AS (
-  SELECT id, connection_id
-    FROM integration_sync_batches
-   WHERE correlation_id = $1 AND connection_id = $5::uuid AND resource = 'caixas'
-     AND status IN ('SUCCESS', 'PARTIAL') AND data_stage = 'NORMALIZED'
-   ORDER BY finished_at DESC NULLS LAST, id DESC LIMIT 1
-), reconciled_movements AS (
-  SELECT m.movement_date, m.direction, m.amount
-    FROM current_reconciliation_batch reconciliation_batch
-    JOIN bling_cash_movement_reconciled_snapshot_rows membership
-      ON membership.sync_batch_id = reconciliation_batch.id
-     AND membership.connection_id = reconciliation_batch.connection_id
-    JOIN current_movement_batch movement_batch
-      ON movement_batch.connection_id = reconciliation_batch.connection_id
-    JOIN bling_cash_movements m
-      ON m.sync_batch_id = movement_batch.id
-     AND m.source_id = membership.source_id
-     AND m.account_source_id = $2::text
-   WHERE m.movement_date > $3::date AND m.movement_date <= $4::date
-)
-SELECT EXISTS (SELECT 1 FROM current_reconciliation_batch),
-       COALESCE((SELECT SUM(CASE WHEN direction = 'INFLOW' THEN amount ELSE -amount END) FROM reconciled_movements), 0)::text,
-       (SELECT MAX(movement_date) FROM reconciled_movements)
-`
-
-const reconciledCashMovementSnapshotExistsSQL = `
-SELECT to_regclass('public.bling_cash_movement_reconciled_snapshot_rows') IS NOT NULL
-`
-
 // T02 mirrors the Bling Contas a Receber/Contas a Pagar reports, grouped by due
 // date. Receivables use the displayed liquid value calculated from the most
 // recent successful, normalized official payment-method terms. Payment-method
@@ -111,7 +75,7 @@ WITH ` + dashboardEligibleReceivablesCTE + `, daily AS (
    WHERE d.resource = 'contas.pagar'
      AND p.source_system = 'BLING' AND p.source_entity = 'bling.conta_pagar'
      AND p.open_balance <> 0
-     AND UPPER(p.status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+     AND UPPER(p.status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
      AND p.due_date >= $4::date AND p.due_date <= $3::date
 )
 SELECT kind, flow_date, direction, amount, source_status,
@@ -147,7 +111,7 @@ type cashFlowDayAggregate struct {
 	inflows, outflows domain.Money
 }
 
-func readLatestItauBalance(ctx context.Context, tx pgx.Tx, asOf time.Time, correlationID string) (approvedItauBalance, error) {
+func readLatestItauBalance(ctx context.Context, tx pgx.Tx, asOf time.Time) (approvedItauBalance, error) {
 	var connectionID, accountID, value string
 	var referenceDate time.Time
 	if err := tx.QueryRow(ctx, latestApprovedItauBalanceCheckpointSQL, dashboardDateOnly(asOf).Format(time.DateOnly)).Scan(&connectionID, &accountID, &value, &referenceDate); err != nil {
@@ -156,65 +120,18 @@ func readLatestItauBalance(ctx context.Context, tx pgx.Tx, asOf time.Time, corre
 		}
 		return approvedItauBalance{}, err
 	}
+	// The card mirrors the most recent dated balance record. Never reconstruct
+	// it from income, expenses, or cash movements: the separate weekly forecast
+	// applies its own opening-balance + receipts - payables formula.
 	base := metric(value, 1, "CONFIRMED", "BLING")
 	baseDate := dashboardDateOnly(referenceDate)
-	ready, delta, latestDate, err := reconciledCashMovementDelta(ctx, tx, correlationID, connectionID, accountID, baseDate, dashboardDateOnly(asOf))
-	if err != nil {
-		return approvedItauBalance{}, err
-	}
-	result := approvedItauBalance{
-		Metric: base,
-		// The approved reconciled checkpoint is the opening balance for the
-		// forecast. A newer reconciliation batch may move it forward, but its
-		// absence must not erase a valid approved starting point.
+	return approvedItauBalance{
+		Metric:        base,
 		Projection:    base,
 		ReferenceDate: baseDate,
 		BaseMetric:    base,
 		BaseDate:      baseDate,
-	}
-	if !ready {
-		return result, nil
-	}
-	updated, parseErr := domain.ParseMoney(base.Value)
-	if parseErr != nil {
-		return approvedItauBalance{}, fmt.Errorf("approved Itaú balance is invalid")
-	}
-	movementDelta, parseErr := domain.ParseMoney(delta)
-	if parseErr != nil {
-		return approvedItauBalance{}, fmt.Errorf("reconciled Itaú movement total is invalid")
-	}
-	updated, err = updated.Add(movementDelta)
-	if err != nil {
-		return approvedItauBalance{}, err
-	}
-	result.Metric = metric(updated.String(), 1, "CONFIRMED", "BLING")
-	result.Projection = result.Metric
-	if latestDate.Valid {
-		result.ReferenceDate = dashboardDateOnly(latestDate.Time)
-	}
-	return result, nil
-}
-
-func reconciledCashMovementDelta(ctx context.Context, tx pgx.Tx, correlationID, connectionID, accountID string, after, through time.Time) (bool, string, pgtype.Date, error) {
-	if connectionID == "" || accountID == "" || after.IsZero() || through.Before(after) {
-		return false, "0", pgtype.Date{}, nil
-	}
-	var snapshotTableExists bool
-	if err := tx.QueryRow(ctx, reconciledCashMovementSnapshotExistsSQL).Scan(&snapshotTableExists); err != nil {
-		return false, "0", pgtype.Date{}, err
-	}
-	if !snapshotTableExists {
-		// Do not issue a query that references a missing optional table: PostgreSQL
-		// marks the whole transaction failed even if the caller ignores SQLSTATE 42P01.
-		return false, "0", pgtype.Date{}, nil
-	}
-	var ready bool
-	var delta string
-	var latestDate pgtype.Date
-	if err := tx.QueryRow(ctx, reconciledCashMovementDeltaSQL, correlationID, accountID, after.Format(time.DateOnly), through.Format(time.DateOnly), connectionID).Scan(&ready, &delta, &latestDate); err != nil {
-		return false, "0", pgtype.Date{}, err
-	}
-	return ready, delta, latestDate, nil
+	}, nil
 }
 
 func readBlingCashFlow(ctx context.Context, tx pgx.Tx, asOf time.Time, correlationID string, itauBalance approvedItauBalance, receivablesPartial, payablesPartial bool) (*application.DashboardCashFlow, error) {

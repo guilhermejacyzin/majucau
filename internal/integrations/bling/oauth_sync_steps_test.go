@@ -75,7 +75,7 @@ func TestBuildBlingSyncStepsKeepsManualDateFilterScope(t *testing.T) {
 	}
 }
 
-func TestReceivablesScreenRefreshDoesNotWaitForPayableHydration(t *testing.T) {
+func TestReceivablesScreenRefreshDoesNotReadCashOrPayables(t *testing.T) {
 	var result BlingRawSyncResult
 	var attempted []string
 	makeRun := func(name string) func() (APISyncResult, error) {
@@ -84,13 +84,13 @@ func TestReceivablesScreenRefreshDoesNotWaitForPayableHydration(t *testing.T) {
 			return APISyncResult{Status: "SUCCESS"}, nil
 		}
 	}
-	steps := buildBlingSyncSteps(&result, blingDateFilterDue, true, true, true, false,
+	steps := buildBlingSyncSteps(&result, blingDateFilterDue, false, true, true, false,
 		makeRun("cash"), makeRun("reconciled cash"), makeRun("receivables"), makeRun("payables"), makeRun("payment methods"), makeRun("financial accounts"))
 	if failures := runIndependentBlingSyncSteps(steps...); len(failures) != 0 {
 		t.Fatalf("receivables-screen refresh failures = %v", failures)
 	}
-	if len(attempted) != 5 || attempted[0] != "cash" || attempted[1] != "reconciled cash" || attempted[2] != "receivables" || attempted[3] != "payment methods" || attempted[4] != "financial accounts" {
-		t.Fatalf("receivables-screen sources = %v, want cash, reconciled cash, receivables, payment methods, financial accounts; payables must be skipped", attempted)
+	if len(attempted) != 3 || attempted[0] != "receivables" || attempted[1] != "payment methods" || attempted[2] != "financial accounts" {
+		t.Fatalf("receivables-screen sources = %v, want only receivables and the two lookup lists", attempted)
 	}
 }
 

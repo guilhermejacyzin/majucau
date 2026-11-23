@@ -36,7 +36,7 @@
 | ID | Componente | Texto simples |
 |---|---|---|
 | `payables.total` | A Pagar | “Saldo de obrigações ainda abertas no Bling para o período e filtros selecionados.” |
-| `payables.overdue` | Obrigações Vencidas | “Obrigações com saldo aberto e vencimento anterior à data de referência.” |
+| `payables.overdue` | Obrigações Vencidas | “Obrigações ainda abertas, vencidas dentro do intervalo De/Até selecionado e antes da data de hoje.” |
 | `payables.paidMonth` | Pago no Mês | “Valores efetivamente pagos no mês conforme os registros do Bling.” |
 | `payables.dueDate` | Vencimento | “Data em que a obrigação deve ser paga.” |
 | `payables.openBalance` | Saldo em aberto | “Parte da obrigação que ainda precisa ser paga após considerar pagamentos parciais.” |

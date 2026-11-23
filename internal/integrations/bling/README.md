@@ -107,10 +107,21 @@ deduplicação, checkpoints e lote de sincronização. A atualização diária d
 de caixa não comprovar o fim da lista, essa fonte falha sem substituir o último
 retrato publicado nem avançar o cursor. A sincronização manual mantém os mesmos
 recursos financeiros e filtros já aprovados. Nenhuma página é transformada em
-recebimento, pagamento, CAPEX ou indicador enquanto os campos e categorias da
-conta real não forem homologados.
+pagamento ou CAPEX sem homologação dos campos e categorias reais. Para títulos
+recebidos, a implementação em homologação percorre Contas a Receber → borderô,
+preserva os payloads RAW e grava o valor líquido e a data de liquidação no
+ledger `receipts`; o painel passa a usar a mesma origem nos totais e detalhes.
+Esse caminho ainda requer comparação com o relatório real antes de ser tratado
+como homologado.
 
-### Registros conciliados no card de recebimentos — 15/11/2026
+### Registros conciliados no card de recebimentos — regra histórica de 15/11/2026
+
+**Regra supersedida em 21/11/2026:** o card “TOTAL RECEBIDO” deve ser composto
+por Contas a Receber, com data de liquidação e valor líquido recebido, e não por
+Caixa e Bancos. Caixa e Bancos continua sendo a origem do saldo. A auditoria
+posterior encontrou títulos pagos sem ledger de recebimentos; veja
+[`docs/evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md`](../../../docs/evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md).
+O comportamento abaixo documenta a implementação antiga e não é a regra vigente.
 
 A referência oficial distingue os filtros `situacao` e
 `situacaoConciliacao`: `situacao=R` significa registro ativo; `situacaoConciliacao=1`
@@ -156,6 +167,27 @@ Falha técnica, cancelamento ou limite excedido reverte o lote inteiro. Erros de
 O método IPC `bling.receipts.preview` chama essa leitura pelo worker e retorna apenas nomes de arquivos, hashes, contagens e até 50 problemas sanitizados. A UI nunca recebe nomes de clientes, históricos ou valores de linhas.
 
 O método IPC `bling.receipts.import` só funciona quando o worker tem o PostgreSQL dedicado configurado em seu ambiente seguro (`MAJUCAU_DATABASE_URL`, sem senha em logs ou argumentos). Ele cria o lote e comita RAW + ledger atomicamente; sem banco ou conexão Bling configurada, retorna código estável e não altera arquivos nem dados.
+
+## Recebimentos por API — estado de homologação em 22/11/2026
+
+Na sincronização completa, títulos com `situacao=2` carregam o detalhe de
+Contas a Receber, seguem os IDs de `borderos` e consultam `GET /borderos/{id}`.
+O normalizador vincula exatamente uma linha de pagamento por contato e número
+do documento. O valor salvo em `receipts.amount` é `valorPago - tarifa`, que
+corresponde à regra documentada para o líquido “Recebido” quando juros,
+desconto e acréscimo são zero. Para ajustes diferentes de zero, vínculo ausente
+ou múltiplo, a carga falha de forma conservadora; nenhum valor ambíguo é aceito.
+
+O dashboard seleciona o ledger da API após uma carga normalizada bem-sucedida;
+card e detalhe consultam as mesmas linhas e a interface aplica De/Até pela
+data de liquidação. O CSV continua apenas como fallback de conferência.
+
+**Limite atual:** os testes unitários usam payloads sintéticos. Neste checkout,
+`MAJUCAU_TEST_DATABASE_URL` não está configurada, portanto não foi executada a
+integração PostgreSQL nem uma carga autenticada da conta. A comparação da soma,
+quantidade e linhas com `01/11/2026–18/11/2026` (972 na lista, 974 no impresso,
+líquido de R$ 267.001,76) ainda está pendente. Não declarar a T03 homologada ou
+o card correto antes dessa conferência.
 
 ## Validação PostgreSQL
 

@@ -110,10 +110,10 @@ func buildBlingSyncSteps(result *BlingRawSyncResult, dateMode string, includeCas
 	return steps
 }
 
-// resumableBlingSyncCorrelation finds a full-snapshot run whose durable page
-// checkpoints remain but which has not published normalized payables. A
-// repeated manual refresh can then continue detail hydration from its last
-// prepared page instead of discarding hours of read-only API work.
+// resumableBlingSyncCorrelation finds the newest full-snapshot run whose
+// durable page checkpoints remain but which has not published normalized
+// payables. It must ignore an older run once a newer full refresh has begun,
+// because that newer run is now the authoritative refresh attempt.
 type blingQueryRower interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
@@ -173,6 +173,13 @@ func resumableBlingSyncCorrelation(ctx context.Context, connection blingQueryRow
 		      AND published.correlation_id = b.correlation_id
 		      AND published.data_stage = 'NORMALIZED'
 		      AND published.status IN ('SUCCESS', 'PARTIAL')
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM integration_sync_batches newer_run
+		    WHERE newer_run.connection_id = b.connection_id
+		      AND newer_run.resource = 'caixas'
+		      AND newer_run.correlation_id <> b.correlation_id
+		      AND newer_run.started_at > b.started_at
 		  )
 		ORDER BY b.started_at DESC
 		LIMIT 1`, connectionID, PayablesAPIResource).Scan(&correlation)

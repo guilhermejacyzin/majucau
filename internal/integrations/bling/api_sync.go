@@ -304,7 +304,7 @@ func (s *apiResourceSyncService) sync(ctx context.Context, filter ReceivablesFil
 		}
 		page, err := s.list(ctx, current)
 		if err != nil {
-			return fail("BLING_API_READ_FAILED", err)
+			return fail(blingAPIReadFailureCode(err), err)
 		}
 		if page.Page != current.Page {
 			return fail("BLING_API_SCHEMA_MISMATCH", fmt.Errorf("%w: response page does not match the requested page", ErrBlingAPISchemaMismatch))
@@ -482,6 +482,29 @@ func (s *apiResourceSyncService) sync(ctx context.Context, filter ReceivablesFil
 	return result, nil
 }
 
+// blingAPIReadFailureCode keeps provider read failures actionable without
+// persisting response bodies or other account data in the sync audit.
+func blingAPIReadFailureCode(err error) string {
+	switch {
+	case errors.Is(err, ErrBlingAPIScopeInsufficient):
+		return "BLING_API_SCOPE_INSUFFICIENT"
+	case errors.Is(err, ErrBlingAPIUnauthorized):
+		return "BLING_API_UNAUTHORIZED"
+	case errors.Is(err, ErrBlingAPIRateLimited):
+		return "BLING_API_RATE_LIMITED"
+	case errors.Is(err, ErrBlingAPIUnavailable):
+		return "BLING_API_UNAVAILABLE"
+	case errors.Is(err, ErrBlingAPIInvalidResponse):
+		return "BLING_API_INVALID_RESPONSE"
+	case errors.Is(err, ErrBlingAPISchemaMismatch):
+		return "BLING_API_SCHEMA_MISMATCH"
+	case errors.Is(err, ErrBlingAPIConfiguration):
+		return "BLING_API_CONFIGURATION_INVALID"
+	default:
+		return "BLING_API_READ_FAILED"
+	}
+}
+
 // blingAPINormalizationFailureCode exposes only a reviewed, non-sensitive
 // category in the batch audit. Keeping the original error out of logs and the
 // database protects account data while still making a failed live import
@@ -525,7 +548,31 @@ func blingAPINormalizationFailureCode(err error) string {
 			"BLING_CATEGORY_DETAIL_DESCRIPTION_INVALID",
 			"BLING_RECEIVABLE_LIST_ID_INVALID",
 			"BLING_RECEIVABLE_DETAIL_ID_INVALID",
-			"BLING_RECEIVABLE_DETAIL_STATUS_MISMATCH",
+			"BLING_RECEIVABLE_DETAIL_ID_MISMATCH",
+			"BLING_RECEIVABLE_DETAIL_PAYLOAD_INVALID",
+			"BLING_RECEIVABLE_DETAIL_JSON_INVALID",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_ID",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_STATUS",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_DUE_DATE",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_ISSUE_DATE",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_AMOUNT",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_OPEN_BALANCE",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_DOCUMENT",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_COMPETENCE",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_CONTACT",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_PAYMENT_METHOD",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_FINANCIAL_ACCOUNT",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_ACCOUNTING_ACCOUNT",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_CATEGORY",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_BORDEROS",
+			"BLING_RECEIVABLE_BORDERO_FINANCIAL_ACCOUNT_INVALID",
+			"BLING_RECEIVABLE_DETAIL_JSON_TYPE_OTHER",
+			"BLING_RECEIVABLE_DETAIL_INVALID",
+			"BLING_RECEIVABLE_DETAIL_CONTACT_MISMATCH",
+			"BLING_RECEIVABLE_PAID_BORDEROS_MISSING",
+			"BLING_RECEIVABLE_BORDERO_REFERENCES_INVALID",
+			"BLING_RECEIVABLE_BORDERO_ID_INVALID",
+			"BLING_RECEIVABLE_SOURCE_REFERENCE_INVALID",
 			"BLING_RECEIVABLE_PREPARED_RECORD_INVALID",
 			"BLING_RECEIVABLE_STATUS_INVALID",
 			"BLING_RECEIVABLE_CONTACT_INVALID",
@@ -554,6 +601,12 @@ func blingAPINormalizationFailureCode(err error) string {
 		}
 	}
 	switch {
+	case errors.Is(err, errBlingReceivableDetailScopeDenied):
+		return "BLING_RECEIVABLE_DETAIL_SCOPE_INSUFFICIENT"
+	case errors.Is(err, errBlingReceivableContactScopeDenied):
+		return "BLING_RECEIVABLE_CONTACT_SCOPE_INSUFFICIENT"
+	case errors.Is(err, errBlingReceivableBorderoScopeDenied):
+		return "BLING_RECEIVABLE_BORDERO_SCOPE_INSUFFICIENT"
 	case errors.Is(err, errBlingReceivableListSchemaMismatch):
 		return "BLING_RECEIVABLE_LIST_SCHEMA_MISMATCH"
 	case errors.Is(err, errBlingReceivableDetailSchemaMismatch):

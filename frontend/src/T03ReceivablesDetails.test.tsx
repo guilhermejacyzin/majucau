@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DashboardMetric, DashboardSnapshot } from './bootstrap'
 import { MockupDashboard } from './mockupDashboard'
 
@@ -13,10 +13,13 @@ const snapshot: DashboardSnapshot = {
     pix: { value: '100.00', count: 1, state: 'CONFIRMED' },
     boleto: { value: '150.00', count: 1, state: 'CONFIRMED' },
     card: { value: '200.00', count: 1, state: 'CONFIRMED' },
+    bank_deposit: { value: '0.00', count: 0, state: 'CONFIRMED' },
+    digital_wallet: { value: '0.00', count: 0, state: 'CONFIRMED' },
     unclassified: { value: '50.00', count: 1, state: 'CONFIRMED' },
   },
   future_b2c: unavailable,
   receipts_month: { value: '125.00', count: 1, state: 'CONFIRMED' },
+  receivables_received: { value: '125.00', count: 1, state: 'CONFIRMED', source_system: 'BLING CONTAS A RECEBER' },
   receivables_overdue: { value: '100.00', count: 1, state: 'CONFIRMED' },
   payables: unavailable,
   payables_due_today: unavailable,
@@ -24,10 +27,13 @@ const snapshot: DashboardSnapshot = {
   payables_due_next_7_days: unavailable,
   payments_month: unavailable,
   receivable_rows: [
-    { customer: 'Cliente vencido', origin: 'Bling', payment_method: 'Cartão', due_date: '2026-11-14', gross_value: '100.00', net_value: '95.00', status: 'OPEN' },
+    { customer: 'Cliente vencido', origin: 'Bling', payment_method: 'Cartão', due_date: '2026-11-14', gross_value: '100.00', net_value: '95.00', open_balance: '100.00', status: 'OPEN' },
+    { customer: 'Cliente parcialmente pago', origin: 'Bling', payment_method: 'Boleto', due_date: '2026-11-13', gross_value: '120.00', net_value: '110.00', open_balance: '20.00', status: 'PARTIALLY_PAID' },
     { customer: 'Cliente futuro', origin: 'Nuvem Pago', payment_method: 'PIX', due_date: '2026-11-20', gross_value: '400.00', net_value: '380.00', status: 'PROJECTED' },
+    { customer: 'Cliente já recebido', origin: 'Bling', payment_method: 'PIX', due_date: '2021-10-28', gross_value: '2100.00', net_value: '2100.00', status: 'PAID' },
   ],
-  cash_movement_rows: [{ date: '2026-11-12', account: 'Itaú', origin: 'Recebimento', value: '125.00' }],
+  receipt_rows: [{ date: '2026-11-12', customer: 'Cliente que pagou', document: 'NF-125', method: 'PIX', value: '125.00' }],
+  cash_movement_rows: [{ date: '2026-11-12', account: 'Itaú', origin: 'Recebimento', value: '999.99' }],
 }
 
 describe('T03 detalhes dos recebíveis', () => {
@@ -44,17 +50,38 @@ describe('T03 detalhes dos recebíveis', () => {
     expect(within(dialog).queryByText('Cliente vencido')).not.toBeInTheDocument()
   })
 
-  it('filtra o detalhe de atraso pela data-base', () => {
+  it('filtra card e detalhe de atraso pelo intervalo De/Até e pela data atual', () => {
+    vi.useFakeTimers({ now: new Date('2026-11-22T12:00:00-03:00'), toFake: ['Date'] })
     render(<MockupDashboard screen="receivables" snapshot={snapshot} />)
-    fireEvent.change(document.getElementById('mocap-receivable-from') as HTMLInputElement, { target: { value: '2026-11-15' } })
+    fireEvent.change(document.getElementById('mocap-receivable-from') as HTMLInputElement, { target: { value: '2026-11-10' } })
+    fireEvent.change(document.getElementById('mocap-receivable-through') as HTMLInputElement, { target: { value: '2026-11-15' } })
+    expect(screen.getByText('EM ATRASO').closest('article')).toHaveTextContent('R$ 120,00')
     fireEvent.click(screen.getByRole('button', { name: 'Ver detalhes: EM ATRASO' }))
 
     const dialog = screen.getByRole('dialog', { name: 'EM ATRASO' })
     expect(within(dialog).getByText('Cliente vencido')).toBeInTheDocument()
+    expect(within(dialog).getByText('Cliente parcialmente pago')).toBeInTheDocument()
+    expect(within(dialog).getByText('R$ 20,00')).toBeInTheDocument()
     expect(within(dialog).queryByText('Cliente futuro')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Cliente já recebido')).not.toBeInTheDocument()
+    expect(dialog).toHaveTextContent('2026-11-10 a 2026-11-15')
+    expect(dialog).toHaveTextContent('R$ 120,00')
+    expect(dialog).toHaveTextContent('Saldo restante')
+    vi.useRealTimers()
   })
 
-  it('abre Total recebido com a origem bancária e o mesmo valor do card', () => {
+  it('não substitui saldo restante ausente pelo valor líquido original', () => {
+    const incompleteSnapshot = {
+      ...snapshot,
+      receivable_rows: [{ customer: 'Cliente sem saldo na extração', origin: 'Bling', due_date: '2026-11-14', gross_value: '100.00', net_value: '95.00', status: 'PARTIALLY_PAID' }],
+    }
+    render(<MockupDashboard screen="receivables" snapshot={incompleteSnapshot} />)
+    fireEvent.change(document.getElementById('mocap-receivable-from') as HTMLInputElement, { target: { value: '2026-11-10' } })
+    fireEvent.change(document.getElementById('mocap-receivable-through') as HTMLInputElement, { target: { value: '2026-11-15' } })
+    expect(screen.getByText('EM ATRASO').closest('article')?.querySelector('.mocap-empty-value')).toHaveTextContent('—')
+  })
+
+  it('abre Total recebido com o relatório de Contas a Receber e o mesmo valor líquido do card', () => {
     render(<MockupDashboard screen="receivables" snapshot={snapshot} />)
     fireEvent.change(document.getElementById('mocap-receivable-from') as HTMLInputElement, { target: { value: '2026-11-12' } })
     fireEvent.change(document.getElementById('mocap-receivable-through') as HTMLInputElement, { target: { value: '2026-11-12' } })
@@ -62,9 +89,25 @@ describe('T03 detalhes dos recebíveis', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver detalhes: TOTAL RECEBIDO' }))
 
     const dialog = screen.getByRole('dialog', { name: 'TOTAL RECEBIDO' })
-    expect(within(dialog).getByText('Itaú')).toBeInTheDocument()
-    expect(within(dialog).getByText('Recebimento')).toBeInTheDocument()
+    expect(within(dialog).getByText('Cliente que pagou')).toBeInTheDocument()
+    expect(within(dialog).getByText('NF-125')).toBeInTheDocument()
+    expect(within(dialog).getByText('PIX')).toBeInTheDocument()
     expect(within(dialog).getByText(/R\$\s*125,00/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/relatório Contas a Receber/i)).toBeInTheDocument()
+  })
+
+  it('não mostra zero quando a API ainda não confirmou recebimentos', () => {
+    const pendingSnapshot = {
+      ...snapshot,
+      receivables_received: unavailable,
+      receipt_rows: undefined,
+    }
+    render(<MockupDashboard screen="receivables" snapshot={pendingSnapshot} />)
+
+    const card = screen.getByText('TOTAL RECEBIDO').closest('article')
+    expect(card).toHaveTextContent('—')
+    expect(card).toHaveTextContent('Recebimento não confirmado pela API')
+    expect(card).not.toHaveTextContent('R$ 0,00')
   })
 
   it('permite fechar o detalhe', () => {
@@ -79,11 +122,11 @@ describe('T03 detalhes dos recebíveis', () => {
     fireEvent.change(document.getElementById('mocap-receivable-from') as HTMLInputElement, { target: { value: '2026-11-20' } })
     fireEvent.change(document.getElementById('mocap-receivable-through') as HTMLInputElement, { target: { value: '2026-11-20' } })
 
-    expect(screen.getByText(/Valor líquido por forma de recebimento/)).toBeInTheDocument()
+    expect(screen.getByText(/Valor líquido agrupado pelo tipo de pagamento cadastrado no Bling/)).toBeInTheDocument()
     expect(screen.getAllByText('R$ 380,00').length).toBeGreaterThanOrEqual(2)
     expect(document.querySelector('.mocap-donut')).toHaveClass('has-data')
     expect(screen.getByText('Não identificados')).toBeInTheDocument()
-    expect(screen.getByText(/títulos cuja forma de pagamento não veio informada/i)).toBeInTheDocument()
+    expect(screen.getByText(/títulos cujo tipo de pagamento não veio informado/i)).toBeInTheDocument()
     expect(screen.queryByText('Confirmado:')).not.toBeInTheDocument()
   })
 

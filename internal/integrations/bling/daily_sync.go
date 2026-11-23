@@ -69,32 +69,38 @@ func (s *BlingOAuthService) SyncDaily(ctx context.Context, scheduledAt time.Time
 }
 
 // SyncNow runs the same complete, read-only set of Bling resources as the
-// daily job, but gives this user-requested refresh its own correlation ID so a
-// completed 09:30 run never causes a manual refresh to be skipped. Resource
-// publication remains atomic and serialized with the scheduled load.
+// daily job. Every explicit refresh gets a new correlation ID so previously
+// published resources are fetched again; this is required when the source
+// normalizer or local rules have changed since the last successful batch.
+// Resource publication remains atomic and serialized with the scheduled load.
 func (s *BlingOAuthService) SyncNow(ctx context.Context) (result BlingRawSyncResult, returnErr error) {
-	return s.syncNow(ctx, true)
+	return s.syncNow(ctx, true, true)
 }
 
 // SyncReceivablesNow refreshes the sources displayed on T03 without waiting
-// for the unrelated, detail-heavy payable snapshot. Cash movements and their
-// official reconciliation membership remain part of the same screen refresh.
+// for unrelated cash-movement or payable snapshots. T03 is sourced from
+// receivables plus the payment-method and financial-account dictionaries used
+// to identify the rows in that report.
 func (s *BlingOAuthService) SyncReceivablesNow(ctx context.Context) (result BlingRawSyncResult, returnErr error) {
-	return s.syncNow(ctx, false)
+	return s.syncNow(ctx, false, false)
 }
 
-func (s *BlingOAuthService) syncNow(ctx context.Context, includePayables bool) (result BlingRawSyncResult, returnErr error) {
+func (s *BlingOAuthService) syncNow(ctx context.Context, includePayables, includeCashMovements bool) (result BlingRawSyncResult, returnErr error) {
 	if s == nil || s.pool == nil {
 		return BlingRawSyncResult{}, ErrBlingAPISyncDatabaseUnavailable
 	}
-	location, err := time.LoadLocation(scheduler.SaoPauloTimeZone)
-	if err != nil {
-		return BlingRawSyncResult{}, errors.Join(ErrBlingDailyScheduleInvalid, err)
-	}
-	now := time.Now().In(location)
-	cashMovementFilter := CashMovementsFilter{DateFrom: approvedCashHistoryStartDate, DateTo: now.Format("2006-01-02"), Situation: "R"}
-	if _, err := cashMovementFilter.normalized(); err != nil {
-		return BlingRawSyncResult{}, errors.Join(ErrBlingDailyScheduleInvalid, err)
+	var cashMovementFilter *CashMovementsFilter
+	if includeCashMovements {
+		location, err := time.LoadLocation(scheduler.SaoPauloTimeZone)
+		if err != nil {
+			return BlingRawSyncResult{}, errors.Join(ErrBlingDailyScheduleInvalid, err)
+		}
+		now := time.Now().In(location)
+		filter := CashMovementsFilter{DateFrom: approvedCashHistoryStartDate, DateTo: now.Format("2006-01-02"), Situation: "R"}
+		if _, err := filter.normalized(); err != nil {
+			return BlingRawSyncResult{}, errors.Join(ErrBlingDailyScheduleInvalid, err)
+		}
+		cashMovementFilter = &filter
 	}
 	connection, err := s.pool.Acquire(ctx)
 	if err != nil {
@@ -114,17 +120,11 @@ func (s *BlingOAuthService) syncNow(ctx context.Context, includePayables bool) (
 	if err := connection.QueryRow(ctx, `SELECT id FROM integration_connections WHERE provider = 'BLING'`).Scan(&integrationConnectionID); err != nil || !integrationConnectionID.Valid {
 		return BlingRawSyncResult{}, errors.Join(ErrBlingAPISyncConnectionMissing, err)
 	}
-	correlationID, resumable, err := resumableBlingSyncCorrelation(ctx, connection, integrationConnectionID)
+	correlationID, err := uuid.NewRandom()
 	if err != nil {
-		return BlingRawSyncResult{}, err
+		return BlingRawSyncResult{}, fmt.Errorf("create manual Bling sync correlation ID: %w", err)
 	}
-	if !resumable {
-		correlationID, err = uuid.NewRandom()
-		if err != nil {
-			return BlingRawSyncResult{}, fmt.Errorf("create manual Bling sync correlation ID: %w", err)
-		}
-	}
-	result, returnErr = s.sync(ctx, ReceivablesFilter{}, &correlationID, true, &cashMovementFilter, true, includePayables)
+	result, returnErr = s.sync(ctx, ReceivablesFilter{}, &correlationID, includeCashMovements, cashMovementFilter, true, includePayables)
 	return result, returnErr
 }
 

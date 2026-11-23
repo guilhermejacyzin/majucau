@@ -82,6 +82,7 @@ BEGIN
         'public.payable_sources',
         'public.receivable_sources',
         'public.financial_rule_versions',
+        'public.calculation_runs',
         'public.dre_line_sources',
         'public.dre_source_rows',
         'public.dre_inventory_events',
@@ -165,6 +166,17 @@ BEGIN
      has_column_privilege(runtime_oid, 'public.receivable_sources', 'rule_version_id', 'SELECT') OR
      has_column_privilege(runtime_oid, 'public.receivable_sources', 'created_at', 'SELECT') THEN
     RAISE EXCEPTION 'runtime receivable lineage-key column privileges are incorrect';
+  END IF;
+
+  IF NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'id', 'SELECT') OR
+     NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'calculation_type', 'SELECT') OR
+     NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'rule_version_id', 'SELECT') OR
+     NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'finished_at', 'SELECT') OR
+     NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'status', 'SELECT') OR
+     NOT has_column_privilege(runtime_oid, 'public.calculation_runs', 'input_hash', 'SELECT') OR
+     has_column_privilege(runtime_oid, 'public.calculation_runs', 'error_code', 'SELECT') OR
+     has_column_privilege(runtime_oid, 'public.calculation_runs', 'started_at', 'SELECT') THEN
+    RAISE EXCEPTION 'runtime DRE calculation-run column privileges are incorrect';
   END IF;
 
   FOR function_row IN

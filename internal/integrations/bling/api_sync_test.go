@@ -16,6 +16,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func TestBlingAPIReadFailureCodePreservesSafeActionableCategories(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "permission", err: &BlingAPIError{StatusCode: http.StatusForbidden}, want: "BLING_API_SCOPE_INSUFFICIENT"},
+		{name: "expired authorization", err: &BlingAPIError{StatusCode: http.StatusUnauthorized}, want: "BLING_API_UNAUTHORIZED"},
+		{name: "not found", err: &BlingAPIError{StatusCode: http.StatusNotFound}, want: "BLING_API_READ_FAILED"},
+		{name: "unclassified", err: errors.New("provider rejected the request"), want: "BLING_API_READ_FAILED"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := blingAPIReadFailureCode(tc.err); got != tc.want {
+				t.Fatalf("read error code = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCashMovementSyncServicesFilterRegisteredAndReconciledRecords(t *testing.T) {
 	requests := make(chan url.Values, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +73,10 @@ func TestBlingAPINormalizationFailureCodeDoesNotExposeErrorText(t *testing.T) {
 		want string
 	}{
 		{name: "category permission", err: ErrBlingFinancialCategoryScopeInsufficient, want: "BLING_CATEGORY_SCOPE_INSUFFICIENT"},
+		{name: "receivable detail permission", err: errors.Join(errBlingReceivableDetailScopeDenied, ErrBlingAPIScopeInsufficient), want: "BLING_RECEIVABLE_DETAIL_SCOPE_INSUFFICIENT"},
+		{name: "receivable contact permission", err: errors.Join(errBlingReceivableContactScopeDenied, ErrBlingAPIScopeInsufficient), want: "BLING_RECEIVABLE_CONTACT_SCOPE_INSUFFICIENT"},
+		{name: "receivable bordero permission", err: errors.Join(errBlingReceivableBorderoScopeDenied, ErrBlingAPIScopeInsufficient), want: "BLING_RECEIVABLE_BORDERO_SCOPE_INSUFFICIENT"},
+		{name: "missing bordero account", err: errors.Join(errBlingReceivableBorderoMismatch, receivableSchemaField("BLING_RECEIVABLE_BORDERO_FINANCIAL_ACCOUNT_INVALID")), want: "BLING_RECEIVABLE_BORDERO_FINANCIAL_ACCOUNT_INVALID"},
 		{name: "resource permission", err: ErrBlingAPIScopeInsufficient, want: "BLING_API_SCOPE_INSUFFICIENT"},
 		{name: "authorization", err: ErrBlingAPIUnauthorized, want: "BLING_API_UNAUTHORIZED"},
 		{name: "invalid response", err: ErrBlingAPIInvalidResponse, want: "BLING_API_INVALID_RESPONSE"},

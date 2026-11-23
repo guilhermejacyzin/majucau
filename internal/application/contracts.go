@@ -222,10 +222,12 @@ type DashboardMetric struct {
 // DashboardReceivablesByMethod summarizes the liquid value of eligible
 // receivables by the payment method carried by their source records.
 type DashboardReceivablesByMethod struct {
-	Pix          DashboardMetric `json:"pix"`
-	Boleto       DashboardMetric `json:"boleto"`
-	Card         DashboardMetric `json:"card"`
-	Unclassified DashboardMetric `json:"unclassified"`
+	Pix           DashboardMetric `json:"pix"`
+	Boleto        DashboardMetric `json:"boleto"`
+	Card          DashboardMetric `json:"card"`
+	BankDeposit   DashboardMetric `json:"bank_deposit"`
+	DigitalWallet DashboardMetric `json:"digital_wallet"`
+	Unclassified  DashboardMetric `json:"unclassified"`
 }
 
 // DashboardReceivableRow is a sanitized detail row for the T3 table. It is
@@ -235,9 +237,11 @@ type DashboardReceivableRow struct {
 	Customer      string `json:"customer,omitempty"`
 	Origin        string `json:"origin"`
 	PaymentMethod string `json:"payment_method,omitempty"`
+	PaymentGroup  string `json:"payment_group,omitempty"`
 	DueDate       string `json:"due_date,omitempty"`
 	GrossValue    string `json:"gross_value,omitempty"`
 	NetValue      string `json:"net_value,omitempty"`
+	OpenBalance   string `json:"open_balance,omitempty"`
 	Status        string `json:"status"`
 }
 
@@ -248,6 +252,16 @@ type DashboardCashMovementRow struct {
 	Account string `json:"account,omitempty"`
 	Origin  string `json:"origin,omitempty"`
 	Value   string `json:"value"`
+}
+
+// DashboardReceiptRow is a sanitized settled receivable from the Contas a
+// Receber report. Value is the report's net "Recebido" amount.
+type DashboardReceiptRow struct {
+	Date     string `json:"date"`
+	Customer string `json:"customer,omitempty"`
+	Document string `json:"document,omitempty"`
+	Method   string `json:"method,omitempty"`
+	Value    string `json:"value"`
 }
 
 // DashboardPayableRow is a sanitized detail row for the T4 table.
@@ -322,6 +336,7 @@ type DashboardSnapshot struct {
 	ReceivablesByMethod      *DashboardReceivablesByMethod `json:"receivables_by_method,omitempty"`
 	FutureB2C                DashboardMetric               `json:"future_b2c"`
 	ReceiptsMonth            DashboardMetric               `json:"receipts_month"`
+	ReceivablesReceived      DashboardMetric               `json:"receivables_received"`
 	ReceivablesOverdue       DashboardMetric               `json:"receivables_overdue"`
 	ReceivablesDueNext90Days DashboardMetric               `json:"receivables_due_next_90_days"`
 	ReceivablesDueNext30Days DashboardMetric               `json:"receivables_due_next_30_days"`
@@ -338,6 +353,7 @@ type DashboardSnapshot struct {
 	CapexPaidMonth           *DashboardMetric              `json:"capex_paid_month,omitempty"`
 	CapexAccumulated         *DashboardMetric              `json:"capex_accumulated,omitempty"`
 	ReceivableRows           []DashboardReceivableRow      `json:"receivable_rows,omitempty"`
+	ReceiptRows              []DashboardReceiptRow         `json:"receipt_rows,omitempty"`
 	CashMovementRows         []DashboardCashMovementRow    `json:"cash_movement_rows,omitempty"`
 	PayableRows              []DashboardPayableRow         `json:"payable_rows,omitempty"`
 	ErrorCode                string                        `json:"error_code,omitempty"`

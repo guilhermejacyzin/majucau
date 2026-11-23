@@ -115,6 +115,14 @@ func (r *Reader) WriteDashboardSnapshot(ctx context.Context, dst io.Writer) (ret
 			return fmt.Errorf("read dashboard cash movement details: %w", err)
 		}
 	}
+	if err := writeAll(dst, []byte(`],"receipt_rows":[`)); err != nil {
+		return err
+	}
+	if snapshot.ReceivablesReceived.State != "UNAVAILABLE" {
+		if err := streamReceiptRows(ctx, tx, dst); err != nil {
+			return fmt.Errorf("read dashboard receivable receipt details: %w", err)
+		}
+	}
 	if err := writeAll(dst, []byte(`]}`)); err != nil {
 		return err
 	}
@@ -198,6 +206,10 @@ func readStreamSummaryWithCorrelation(ctx context.Context, tx pgx.Tx, asOf time.
 	if err != nil {
 		return application.DashboardSnapshot{}, "", fmt.Errorf("aggregate dashboard summary: %w", err)
 	}
+	receivablesReceived, err := readReceivablesReceived(ctx, tx, monthStart, monthEnd)
+	if err != nil {
+		return application.DashboardSnapshot{}, "", fmt.Errorf("aggregate received receivables: %w", err)
+	}
 	receivablesFresh := completedBy(dailyReceivablesSyncAt, asOf)
 	nuvemFutureFresh := !dailyNuvemFuturePartial
 	receivablesByMethod, err := readReceivablesByMethod(ctx, tx, receivablesFresh, nuvemFutureFresh)
@@ -207,7 +219,7 @@ func readStreamSummaryWithCorrelation(ctx context.Context, tx pgx.Tx, asOf time.
 	payablesFresh := completedBy(dailyPayablesSyncAt, asOf)
 	cashMovementsFresh := completedBy(dailyCashMovementsSyncAt, asOf) &&
 		completedBy(dailyReconciledCashMovementsSyncAt, asOf) && !dailyReconciledCashMovementsPartial
-	cashBalance, err := readLatestItauBalance(ctx, tx, businessDate, dailyCorrelationID)
+	cashBalance, err := readLatestItauBalance(ctx, tx, businessDate)
 	if err != nil {
 		return application.DashboardSnapshot{}, "", fmt.Errorf("read Itaú balance: %w", err)
 	}
@@ -232,6 +244,7 @@ func readStreamSummaryWithCorrelation(ctx context.Context, tx pgx.Tx, asOf time.
 		ReceivablesByMethod:      &receivablesByMethod,
 		FutureB2C:                metric(futureValue, futureCount, projectedState(futureCount), "NUVEM_PAGO"),
 		ReceiptsMonth:            metricForSourceRun(receiptsMonthValue, receiptsMonthCount, receiptsTotalCount, cashMovementsFresh, "BLING"),
+		ReceivablesReceived:      receivablesReceived,
 		ReceivablesOverdue:       combinedReceivableMetric(receivablesOverdueValue, receivablesOverdueCount, blingReceivablesOverdueValue, blingReceivablesOverdueCount, "0.0000", 0, receivablesFresh, dailyReceivablesPartial, nuvemFutureFresh),
 		ReceivablesDueNext90Days: combinedReceivableMetric(receivablesDueNext90DaysValue, receivablesDueNext90DaysCount, due90BlingValue, due90BlingCount, due90NuvemValue, due90NuvemCount, receivablesFresh, dailyReceivablesPartial, nuvemFutureFresh),
 		ReceivablesDueNext30Days: combinedReceivableMetric(receivablesDueNext30DaysValue, receivablesDueNext30DaysCount, due30BlingValue, due30BlingCount, due30NuvemValue, due30NuvemCount, receivablesFresh, dailyReceivablesPartial, nuvemFutureFresh),
@@ -245,6 +258,65 @@ func readStreamSummaryWithCorrelation(ctx context.Context, tx pgx.Tx, asOf time.
 		CashFlow:                 cashFlow,
 		PaymentsMonth:            metricForSourceRun(paymentsMonthValue, paymentsMonthCount, paymentsTotalCount, cashMovementsFresh, "BLING"),
 	}, dailyCorrelationID, nil
+}
+
+// readReceivablesReceived reads the exact net amount imported from the Bling
+// Contas a Receber report's "Recebido" column. A successful normalized report
+// import is the only condition that makes an empty result a confirmed zero.
+func readReceivablesReceived(ctx context.Context, tx pgx.Tx, monthStart, monthEnd time.Time) (application.DashboardMetric, error) {
+	var value string
+	var count, total int64
+	var hasSuccessfulImport bool
+	err := tx.QueryRow(ctx, dashboardReceivablesReceivedSummarySQL,
+		monthStart.Format("2006-01-02"), monthEnd.Format("2006-01-02"),
+	).Scan(&value, &count, &total, &hasSuccessfulImport)
+	if err != nil {
+		return application.DashboardMetric{}, err
+	}
+	state := "UNAVAILABLE"
+	if hasSuccessfulImport {
+		state = "CONFIRMED"
+	}
+	return metric(value, count, state, "BLING CONTAS A RECEBER"), nil
+}
+
+func streamReceiptRows(ctx context.Context, tx pgx.Tx, dst io.Writer) error {
+	rows, err := tx.Query(ctx, dashboardReceivableReceiptRowsSQL, dashboardDetailRowLimit, dashboardFieldMaxBytes, dashboardRecordMaxBytes)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	first := true
+	for rows.Next() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var row application.DashboardReceiptRow
+		var oversized bool
+		if err := rows.Scan(&row.Date, &row.Customer, &row.Document, &row.Method, &row.Value, &oversized); err != nil {
+			return err
+		}
+		if oversized {
+			return ErrSnapshotRecordTooLarge
+		}
+		if !first {
+			if err := writeAll(dst, []byte{','}); err != nil {
+				return err
+			}
+		}
+		encoded, err := json.Marshal(row)
+		if err != nil {
+			return err
+		}
+		if err := writeAll(dst, encoded); err != nil {
+			return err
+		}
+		if err := flushDashboardOutput(dst); err != nil {
+			return err
+		}
+		first = false
+	}
+	return rows.Err()
 }
 
 const latestPublishedBlingCorrelationSQL = `
@@ -371,7 +443,7 @@ func streamReceivableRowsForDate(ctx context.Context, tx pgx.Tx, dst io.Writer, 
 		}
 		var row application.DashboardReceivableRow
 		var oversized bool
-		if err := rows.Scan(&row.Customer, &row.Origin, &row.PaymentMethod, &row.DueDate, &row.GrossValue, &row.NetValue, &row.Status, &oversized); err != nil {
+		if err := rows.Scan(&row.Customer, &row.Origin, &row.PaymentMethod, &row.PaymentGroup, &row.DueDate, &row.GrossValue, &row.NetValue, &row.OpenBalance, &row.Status, &oversized); err != nil {
 			return err
 		}
 		if oversized {
@@ -534,6 +606,19 @@ latest_daily_receivable_snapshot AS (
 ), eligible_receivables AS (
   SELECT r.*,
          COALESCE(payment_method_record.payload->'list'->>'descricao', payment_method_record.payload->'detail'->>'descricao', '') AS mapped_payment_method,
+		CASE
+		  WHEN payment_method_record.payload->'detail'->>'tipoPagamento' IN ('17', '20') THEN 'PIX'
+		  WHEN payment_method_record.payload->'detail'->>'tipoPagamento' = '15' THEN 'BOLETO'
+		  WHEN payment_method_record.payload->'detail'->>'tipoPagamento' IN ('3', '4') OR payment_method_record.payload->'detail' ? 'dadosCartao' THEN 'CARD'
+		  WHEN payment_method_record.payload->'detail'->>'tipoPagamento' = '16' THEN 'BANK_DEPOSIT'
+		  WHEN payment_method_record.payload->'detail'->>'tipoPagamento' = '18' THEN 'DIGITAL_WALLET'
+		  WHEN LOWER(COALESCE(NULLIF(r.payment_method, ''), '')) LIKE '%pix%' THEN 'PIX'
+		  WHEN LOWER(COALESCE(NULLIF(r.payment_method, ''), '')) LIKE '%boleto%' THEN 'BOLETO'
+		  WHEN LOWER(COALESCE(NULLIF(r.payment_method, ''), '')) LIKE '%cart%'
+		    OR LOWER(COALESCE(NULLIF(r.payment_method, ''), '')) LIKE '%credit%'
+		    OR LOWER(COALESCE(NULLIF(r.payment_method, ''), '')) LIKE '%debit%' THEN 'CARD'
+		  ELSE 'UNCLASSIFIED'
+		END AS mapped_payment_group,
          CASE
            WHEN r.source_system = 'NUVEM_PAGO' THEN r.net_amount
            WHEN r.source_system = 'BLING'
@@ -566,6 +651,8 @@ latest_daily_receivable_snapshot AS (
     LEFT JOIN raw_records rr ON rr.id = r.raw_record_id
    WHERE (r.source_system = 'NUVEM_PAGO' AND r.business_type = 'B2C' AND r.status = 'PROJECTED')
       OR (r.source_system = 'BLING'
+          AND r.status IN ('OPEN', 'PARTIALLY_PAID')
+          AND COALESCE(r.open_balance, r.gross_amount, 0) > 0
           AND (r.source_entity <> 'bling.conta_receber' OR EXISTS (
             SELECT 1
               FROM latest_daily_receivable_snapshot latest
@@ -628,22 +715,24 @@ const dashboardReceivablesByMethodSQL = `WITH ` + dashboardEligibleReceivablesCT
    WHERE nuvem.source_system = 'NUVEM_PAGO'
 ), classified AS (
   SELECT id, source_system, liquid_amount,
-         CASE
-           WHEN normalized_method LIKE '%pix%' THEN 'PIX'
-           WHEN normalized_method LIKE '%boleto%' THEN 'BOLETO'
-           WHEN normalized_method LIKE '%cart%' OR normalized_method LIKE '%credit%' OR normalized_method LIKE '%debit%' OR normalized_method LIKE '%card%' THEN 'CARD'
-           ELSE 'UNCLASSIFIED'
+         CASE WHEN source_system = 'BLING' THEN mapped_payment_group ELSE
+           CASE
+             WHEN LOWER(COALESCE(NULLIF(payment_method, ''), '')) LIKE '%pix%' THEN 'PIX'
+             WHEN LOWER(COALESCE(NULLIF(payment_method, ''), '')) LIKE '%boleto%' THEN 'BOLETO'
+             WHEN LOWER(COALESCE(NULLIF(payment_method, ''), '')) LIKE '%cart%'
+               OR LOWER(COALESCE(NULLIF(payment_method, ''), '')) LIKE '%credit%'
+               OR LOWER(COALESCE(NULLIF(payment_method, ''), '')) LIKE '%debit%' THEN 'CARD'
+             ELSE 'UNCLASSIFIED'
+           END
          END AS payment_group
-    FROM (
-      SELECT id, source_system, liquid_amount,
-             LOWER(COALESCE(NULLIF(mapped_payment_method, ''), NULLIF(payment_method, ''), '')) AS normalized_method
-        FROM scoped_deduplicated_receivables
-    ) source_rows
+    FROM scoped_deduplicated_receivables
 )
 SELECT
   COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'PIX'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'PIX'),
   COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'BOLETO'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'BOLETO'),
   COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'CARD'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'CARD'),
+  COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'BANK_DEPOSIT'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'BANK_DEPOSIT'),
+  COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'DIGITAL_WALLET'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'DIGITAL_WALLET'),
   COALESCE(SUM(liquid_amount) FILTER (WHERE payment_group = 'UNCLASSIFIED'), 0)::text, COUNT(id) FILTER (WHERE payment_group = 'UNCLASSIFIED'),
   (($1::boolean AND EXISTS (SELECT 1 FROM latest_daily_receivable_snapshot))
    OR EXISTS (
@@ -659,11 +748,12 @@ FROM classified
 `
 
 func readReceivablesByMethod(ctx context.Context, tx pgx.Tx, blingFresh, nuvemFutureFresh bool) (application.DashboardReceivablesByMethod, error) {
-	var values [4]string
-	var counts [4]int64
+	var values [6]string
+	var counts [6]int64
 	var hasNormalizedSource bool
 	err := tx.QueryRow(ctx, dashboardReceivablesByMethodSQL, blingFresh, nuvemFutureFresh).Scan(
-		&values[0], &counts[0], &values[1], &counts[1], &values[2], &counts[2], &values[3], &counts[3], &hasNormalizedSource,
+		&values[0], &counts[0], &values[1], &counts[1], &values[2], &counts[2],
+		&values[3], &counts[3], &values[4], &counts[4], &values[5], &counts[5], &hasNormalizedSource,
 	)
 	if err != nil {
 		return application.DashboardReceivablesByMethod{}, err
@@ -677,12 +767,100 @@ func readReceivablesByMethod(ctx context.Context, tx pgx.Tx, blingFresh, nuvemFu
 		state = "CONFIRMED"
 	}
 	return application.DashboardReceivablesByMethod{
-		Pix:          metric(values[0], counts[0], state, source),
-		Boleto:       metric(values[1], counts[1], state, source),
-		Card:         metric(values[2], counts[2], state, source),
-		Unclassified: metric(values[3], counts[3], state, source),
+		Pix:           metric(values[0], counts[0], state, source),
+		Boleto:        metric(values[1], counts[1], state, source),
+		Card:          metric(values[2], counts[2], state, source),
+		BankDeposit:   metric(values[3], counts[3], state, source),
+		DigitalWallet: metric(values[4], counts[4], state, source),
+		Unclassified:  metric(values[5], counts[5], state, source),
 	}, nil
 }
+
+const dashboardSelectedItauReceiptCTE = `WITH latest_api_receivable_batch AS (
+  SELECT batch.status AS batch_status, batch.data_stage AS batch_data_stage
+    FROM integration_sync_batches batch
+    JOIN integration_connections connection ON connection.id = batch.connection_id
+   WHERE connection.provider = 'BLING'
+     AND batch.resource = 'contas.receber'
+     AND batch.finished_at IS NOT NULL
+   ORDER BY batch.finished_at DESC, batch.id DESC
+   LIMIT 1
+), latest_financial_accounts_batch AS (
+  SELECT batch.id, batch.status AS batch_status, batch.data_stage AS batch_data_stage
+    FROM integration_sync_batches batch
+    JOIN integration_connections connection ON connection.id = batch.connection_id
+   WHERE connection.provider = 'BLING'
+     AND batch.resource = 'contas-contabeis'
+     AND batch.finished_at IS NOT NULL
+   ORDER BY batch.finished_at DESC, batch.id DESC
+   LIMIT 1
+), selected_itau_account AS (
+  SELECT CASE WHEN COUNT(*) = 1 THEN MIN(identity.source_id) ELSE '' END AS source_id
+    FROM bling_financial_account_identities identity
+   WHERE identity.sync_batch_id = (
+     SELECT id FROM latest_financial_accounts_batch
+      WHERE batch_status = 'SUCCESS' AND batch_data_stage = 'NORMALIZED'
+   )
+     AND (LOWER(identity.description) LIKE '%itau%' OR LOWER(identity.description) LIKE '%itaú%')
+)
+`
+
+const dashboardReceivablesReceivedSummarySQL = dashboardSelectedItauReceiptCTE + `, selected_source AS (
+  SELECT CASE
+           WHEN EXISTS (SELECT 1 FROM latest_api_receivable_batch WHERE batch_status = 'SUCCESS' AND batch_data_stage = 'NORMALIZED')
+            AND (SELECT source_id <> '' FROM selected_itau_account) THEN 'bling_conta_receber_bordero_receipt_v1'
+           ELSE ''
+         END AS source_entity
+)
+SELECT COALESCE(SUM(receipt.amount) FILTER (
+         WHERE receipt.receipt_date >= $1::date AND receipt.receipt_date < $2::date
+       ), 0)::text,
+       COUNT(receipt.id) FILTER (
+         WHERE receipt.receipt_date >= $1::date AND receipt.receipt_date < $2::date
+       ),
+       COUNT(receipt.id),
+       (SELECT source_entity <> '' FROM selected_source)
+  FROM receipts receipt
+  JOIN raw_records source ON source.id = receipt.raw_record_id
+ CROSS JOIN selected_source
+ CROSS JOIN selected_itau_account
+ WHERE receipt.source_system = 'BLING'
+   AND receipt.source_entity = selected_source.source_entity
+   AND receipt.status = 'CONFIRMED'
+   AND source.payload->>'financial_account_source_id' = selected_itau_account.source_id
+`
+
+const dashboardReceivableReceiptRowsSQL = dashboardSelectedItauReceiptCTE + `, selected_source AS (
+  SELECT CASE
+           WHEN EXISTS (SELECT 1 FROM latest_api_receivable_batch WHERE batch_status = 'SUCCESS' AND batch_data_stage = 'NORMALIZED')
+            AND (SELECT source_id <> '' FROM selected_itau_account) THEN 'bling_conta_receber_bordero_receipt_v1'
+           ELSE ''
+         END AS source_entity
+)
+SELECT COALESCE(to_char(receipt.receipt_date, 'YYYY-MM-DD'), ''),
+       COALESCE(raw.payload->>'customer_name', ''),
+       COALESCE(raw.payload->>'external_document', receipt.source_id),
+       COALESCE(raw.payload->>'payment_method', ''),
+       receipt.amount::text,
+       octet_length(COALESCE(raw.payload->>'customer_name', ''))::bigint > $2 OR
+       octet_length(COALESCE(raw.payload->>'external_document', receipt.source_id))::bigint > $2 OR
+       octet_length(COALESCE(raw.payload->>'payment_method', ''))::bigint > $2 OR
+       octet_length(receipt.amount::text)::bigint > $2 OR
+       octet_length(COALESCE(raw.payload->>'customer_name', ''))::bigint +
+       octet_length(COALESCE(raw.payload->>'external_document', receipt.source_id))::bigint +
+       octet_length(COALESCE(raw.payload->>'payment_method', ''))::bigint +
+       octet_length(receipt.amount::text)::bigint > $3
+  FROM receipts receipt
+  JOIN raw_records raw ON raw.id = receipt.raw_record_id
+ CROSS JOIN selected_source
+ CROSS JOIN selected_itau_account
+ WHERE receipt.source_system = 'BLING'
+   AND receipt.source_entity = selected_source.source_entity
+   AND receipt.status = 'CONFIRMED'
+   AND raw.payload->>'financial_account_source_id' = selected_itau_account.source_id
+ ORDER BY receipt.receipt_date DESC, receipt.source_id
+ LIMIT $1
+`
 
 const dashboardStreamSummarySQL = `WITH ` + dashboardEligibleReceivablesCTE + `, r AS (
   SELECT
@@ -714,7 +892,7 @@ const dashboardStreamSummarySQL = `WITH ` + dashboardEligibleReceivablesCTE + `,
     FROM eligible_receivables
    WHERE COALESCE(open_balance, liquid_amount) > 0
      AND effective_due_date >= $1::date AND effective_due_date < ($1::date + 90)
-     AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+     AND UPPER(status) IN ('OPEN', 'PARTIALLY_PAID')
 ), due90_ranked AS (
   SELECT candidate.*,
          row_number() OVER (
@@ -808,46 +986,47 @@ const dashboardStreamSummarySQL = `WITH ` + dashboardEligibleReceivablesCTE + `,
     COUNT(id) AS total_count,
     COALESCE(SUM(open_balance) FILTER (
       WHERE due_date = $1::date
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ), 0)::text AS today_value,
     COUNT(id) FILTER (
       WHERE due_date = $1::date
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ) AS today_count,
     COALESCE(SUM(open_balance) FILTER (
       WHERE open_balance <> 0 AND due_date < $1::date
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ), 0)::text AS overdue_value,
     COUNT(id) FILTER (
       WHERE open_balance <> 0 AND due_date < $1::date
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ) AS overdue_count,
     COALESCE(SUM(open_balance) FILTER (
       WHERE due_date > $1::date AND due_date < ($1::date + 8)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ), 0)::text AS due_next_7_days_value,
     COUNT(id) FILTER (
       WHERE due_date > $1::date AND due_date < ($1::date + 8)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ) AS due_next_7_days_count
     ,COALESCE(SUM(open_balance) FILTER (
       WHERE due_date >= $1::date AND due_date < ($1::date + 90)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ), 0)::text AS due_next_90_days_value,
     COUNT(id) FILTER (
       WHERE due_date >= $1::date AND due_date < ($1::date + 90)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ) AS due_next_90_days_count,
     COALESCE(SUM(open_balance) FILTER (
       WHERE due_date >= $1::date AND due_date < ($1::date + 30)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ), 0)::text AS due_next_30_days_value,
     COUNT(id) FILTER (
       WHERE due_date >= $1::date AND due_date < ($1::date + 30)
-        AND UPPER(status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+        AND UPPER(status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     ) AS due_next_30_days_count
   FROM payables pw
   WHERE pw.open_balance <> 0
+    AND UPPER(pw.status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
     AND (pw.source_entity <> 'bling.conta_pagar' OR EXISTS (
       SELECT 1
         FROM latest_daily_payable_snapshot latest
@@ -945,9 +1124,11 @@ WITH ` + dashboardEligibleReceivablesCTE + `
 SELECT CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.customer END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.origin END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.payment_method END,
+       CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.payment_group END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.due_date END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.gross_value END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.net_value END,
+       CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.open_balance END,
        CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.status END,
        limits.exceeds_limit
   FROM (SELECT * FROM eligible_receivables
@@ -966,10 +1147,12 @@ SELECT CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.customer END,
  CROSS JOIN LATERAL (
    SELECT COALESCE(c.name, rr.payload->>'customer_name', '') AS customer,
           CASE er.source_system WHEN 'NUVEM_PAGO' THEN 'Nuvem Pago' WHEN 'BLING' THEN 'Bling' ELSE er.source_system END AS origin,
-          COALESCE(NULLIF(er.mapped_payment_method, ''), er.payment_method, '') AS payment_method,
+          COALESCE(NULLIF(er.payment_method, ''), NULLIF(er.mapped_payment_method, ''), '') AS payment_method,
+          COALESCE(er.mapped_payment_group, 'UNCLASSIFIED') AS payment_group,
           COALESCE(to_char(er.effective_due_date, 'YYYY-MM-DD'), '') AS due_date,
           COALESCE(er.gross_amount::text, '') AS gross_value,
           COALESCE(er.liquid_amount::text, '') AS net_value,
+          COALESCE(er.open_balance::text, '') AS open_balance,
           COALESCE(er.status, '') AS status
  ) AS row_data
  CROSS JOIN LATERAL (
@@ -977,14 +1160,18 @@ SELECT CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.customer END,
      octet_length(row_data.customer)::bigint > $2 OR
      octet_length(row_data.origin)::bigint > $2 OR
      octet_length(row_data.payment_method)::bigint > $2 OR
+     octet_length(row_data.payment_group)::bigint > $2 OR
      octet_length(row_data.due_date)::bigint > $2 OR
      octet_length(row_data.gross_value)::bigint > $2 OR
      octet_length(row_data.net_value)::bigint > $2 OR
+     octet_length(row_data.open_balance)::bigint > $2 OR
      octet_length(row_data.status)::bigint > $2 OR
      octet_length(row_data.customer)::bigint + octet_length(row_data.origin)::bigint +
      octet_length(row_data.payment_method)::bigint +
+     octet_length(row_data.payment_group)::bigint +
      octet_length(row_data.due_date)::bigint + octet_length(row_data.gross_value)::bigint +
-     octet_length(row_data.net_value)::bigint + octet_length(row_data.status)::bigint > $3 AS exceeds_limit
+     octet_length(row_data.net_value)::bigint + octet_length(row_data.open_balance)::bigint +
+     octet_length(row_data.status)::bigint > $3 AS exceeds_limit
  ) AS limits
 `
 
@@ -1012,14 +1199,27 @@ SELECT CASE WHEN limits.exceeds_limit THEN '' ELSE row_data.supplier END,
          WHERE pw.open_balance <> 0
            AND pw.source_system = 'BLING'
            AND pw.source_entity = 'bling.conta_pagar'
-           AND UPPER(pw.status) NOT IN ('5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO')
+           AND UPPER(pw.status) IN ('1', '3', 'OPEN', 'PARTIALLY_PAID')
            AND EXISTS (
              SELECT 1
                FROM latest_daily_payable_snapshot latest
                JOIN payable_sync_snapshot_rows membership ON membership.sync_batch_id = latest.sync_batch_id
               WHERE membership.payable_id = pw.id
            )
-           ORDER BY due_date, source_id LIMIT $3) pw
+           -- The desktop snapshot is intentionally bounded. Prioritize titles
+           -- due today or later so old open records cannot consume the 10,000
+           -- row window and hide the period selected in T04. Keep the most
+           -- recent overdue rows after current/future titles.
+           ORDER BY CASE
+                      WHEN pw.due_date >= (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN 0
+                      ELSE 1
+                    END,
+                    CASE
+                      WHEN pw.due_date >= (now() AT TIME ZONE 'America/Sao_Paulo')::date THEN pw.due_date
+                    END ASC NULLS LAST,
+                    pw.due_date DESC NULLS LAST,
+                    pw.source_id
+           LIMIT $3) pw
   LEFT JOIN contacts c ON c.id = pw.supplier_id
  CROSS JOIN LATERAL (
    SELECT COALESCE(c.name, '') AS supplier,

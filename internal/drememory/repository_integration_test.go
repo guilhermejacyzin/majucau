@@ -93,6 +93,80 @@ func TestRepositoryPersistsAndReadsArithmeticMemory(t *testing.T) {
 	}
 }
 
+func TestRepositoryPersistsManualReferenceWaterfall(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("MAJUCAU_TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("set MAJUCAU_TEST_DATABASE_URL to validate DRE reference persistence against PostgreSQL")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect to disposable PostgreSQL: %v", err)
+	}
+	defer pool.Close()
+
+	fixtureID := uuid.NewString()
+	var userID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO system_users (windows_sid, display_name, role_id)
+		SELECT $1, 'DRE reference memory integration fixture', id FROM roles WHERE code = 'ADMIN'
+		RETURNING id`, "DRE-REFERENCE-TEST-"+fixtureID).Scan(&userID); err != nil {
+		t.Fatalf("create synthetic approved-rule actor: %v", err)
+	}
+	var ruleVersionID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO financial_rule_versions (rule_code, version, description, status, approved_by, approved_at)
+		VALUES ($1, 1, 'Synthetic reference-waterfall persistence test', 'APPROVED', $2, clock_timestamp())
+		RETURNING id`, "DRE_REFERENCE_TEST_"+strings.ReplaceAll(fixtureID, "-", "")).Scan(&ruleVersionID); err != nil {
+		t.Fatalf("create synthetic approved rule: %v", err)
+	}
+
+	sourceLines := make(map[financial.DRELineCode]financial.DREAmount)
+	rules, err := financial.AllDRECategoryRules()
+	if err != nil {
+		t.Fatalf("load approved category rules: %v", err)
+	}
+	for _, rule := range rules {
+		sourceLines[financial.DRELineCode(rule.LineCode)] = DREAmount("0.00")
+	}
+	sourceLines[financial.DREReferenceMerchandiseSourceCode] = DREAmount("25.00")
+	sourceLines[financial.DREReferenceShippingSourceCode] = DREAmount("5.00")
+	sourceLines["RECEITA_OPERACIONAL_BRUTA"] = DREAmount("100.00")
+
+	periodStart := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
+	periodEnd := time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC)
+	input := financial.DREReferenceInput{
+		PeriodStart: periodStart,
+		PeriodEnd:   periodEnd,
+		SourceLines: sourceLines,
+		TaxResolution: &financial.DRETaxResolution{
+			Competence: "2026-09", Kind: financial.DRETaxValueActual,
+			Amount: DREAmount("-10.00"), RuleVersion: financial.DRETaxRateRuleVersion,
+		},
+	}
+
+	repository := NewRepository(pool)
+	snapshotID, err := repository.ExecuteReference(ctx, ruleVersionID, strings.Repeat("b", 64), input)
+	if err != nil {
+		t.Fatalf("persist synthetic DRE reference calculation: %v", err)
+	}
+	snapshot, err := repository.Load(ctx, snapshotID)
+	if err != nil {
+		t.Fatalf("load persisted DRE reference calculation: %v", err)
+	}
+	if got := findLine(t, snapshot, string(financial.DREReferenceMerchandiseSoldCode)); got.Amount == nil || got.Amount.String() != "-25.0000" {
+		t.Fatalf("reference merchandise cost = %+v, want -25.0000", got)
+	}
+	if got := findLine(t, snapshot, string(financial.DREReferenceManagerialEBITDACode)); got.Amount == nil || got.Amount.String() != "60.0000" || len(got.Steps) != 1 {
+		t.Fatalf("reference managerial EBITDA trace = %+v, want 60.0000 with one step", got)
+	}
+	for _, line := range snapshot.Lines {
+		if line.Code == string(financial.DREGrossProfitCode) || line.Code == string(financial.DREBITCode) || line.Code == string(financial.DREBITDACode) {
+			t.Fatalf("generic accounting DRE line %q leaked into the managerial reference waterfall", line.Code)
+		}
+	}
+}
+
 func DREAmount(value string) financial.DREAmount {
 	amount, err := domain.ParseMoney(value)
 	if err != nil {

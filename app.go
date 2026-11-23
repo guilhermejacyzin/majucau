@@ -54,6 +54,7 @@ type WailsDashboardSnapshot struct {
 	ReceivablesByMethod      *application.DashboardReceivablesByMethod `json:"receivables_by_method,omitempty"`
 	FutureB2C                application.DashboardMetric               `json:"future_b2c"`
 	ReceiptsMonth            application.DashboardMetric               `json:"receipts_month"`
+	ReceivablesReceived      application.DashboardMetric               `json:"receivables_received"`
 	ReceivablesOverdue       application.DashboardMetric               `json:"receivables_overdue"`
 	ReceivablesDueNext90Days application.DashboardMetric               `json:"receivables_due_next_90_days"`
 	ReceivablesDueNext30Days application.DashboardMetric               `json:"receivables_due_next_30_days"`
@@ -70,6 +71,7 @@ type WailsDashboardSnapshot struct {
 	CapexPaidMonth           *application.DashboardMetric              `json:"capex_paid_month,omitempty"`
 	CapexAccumulated         *application.DashboardMetric              `json:"capex_accumulated,omitempty"`
 	ReceivableRows           []application.DashboardReceivableRow      `json:"receivable_rows,omitempty"`
+	ReceiptRows              []application.DashboardReceiptRow         `json:"receipt_rows,omitempty"`
 	PayableRows              []application.DashboardPayableRow         `json:"payable_rows,omitempty"`
 	ErrorCode                string                                    `json:"error_code,omitempty"`
 	Message                  string                                    `json:"message,omitempty"`
@@ -138,6 +140,7 @@ func wailsDashboardSnapshot(value application.DashboardSnapshot) WailsDashboardS
 		ReceivablesByMethod:      value.ReceivablesByMethod,
 		FutureB2C:                value.FutureB2C,
 		ReceiptsMonth:            value.ReceiptsMonth,
+		ReceivablesReceived:      value.ReceivablesReceived,
 		ReceivablesOverdue:       value.ReceivablesOverdue,
 		ReceivablesDueNext90Days: value.ReceivablesDueNext90Days,
 		ReceivablesDueNext30Days: value.ReceivablesDueNext30Days,
@@ -154,6 +157,7 @@ func wailsDashboardSnapshot(value application.DashboardSnapshot) WailsDashboardS
 		CapexPaidMonth:           value.CapexPaidMonth,
 		CapexAccumulated:         value.CapexAccumulated,
 		ReceivableRows:           value.ReceivableRows,
+		ReceiptRows:              value.ReceiptRows,
 		PayableRows:              value.PayableRows,
 		ErrorCode:                value.ErrorCode,
 		Message:                  value.Message,

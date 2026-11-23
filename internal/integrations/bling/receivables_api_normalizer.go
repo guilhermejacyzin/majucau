@@ -21,6 +21,9 @@ const (
 var (
 	errBlingReceivableListSchemaMismatch   = errors.New("Bling receivable list schema mismatch")
 	errBlingReceivableDetailSchemaMismatch = errors.New("Bling receivable detail schema mismatch")
+	errBlingReceivableDetailScopeDenied    = errors.New("Bling receivable detail scope denied")
+	errBlingReceivableContactScopeDenied   = errors.New("Bling receivable contact scope denied")
+	errBlingReceivableBorderoScopeDenied   = errors.New("Bling receivable bordero scope denied")
 )
 
 type receivableAPIContact struct {
@@ -62,12 +65,14 @@ type receivableAPIDetail struct {
 	FinancialAccount  *receivableAPISourceReference `json:"portador"`
 	AccountingAccount *receivableAPISourceReference `json:"contaContabil"`
 	Category          *receivableAPISourceReference `json:"categoria"`
+	Borderos          json.RawMessage               `json:"borderos"`
 }
 
 type preparedReceivableAPISnapshotRecord struct {
-	List    json.RawMessage `json:"list"`
-	Detail  json.RawMessage `json:"detail,omitempty"`
-	Contact json.RawMessage `json:"contact"`
+	List     json.RawMessage   `json:"list"`
+	Detail   json.RawMessage   `json:"detail,omitempty"`
+	Contact  json.RawMessage   `json:"contact"`
+	Borderos []json.RawMessage `json:"borderos,omitempty"`
 }
 
 type normalizedReceivable struct {
@@ -96,6 +101,7 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 	contactCache := make(map[int64]json.RawMessage)
 	contactNameCache := make(map[int64]string)
 	contactRawCache := make(map[int64]pgtype.UUID)
+	borderoCache := make(map[int64]json.RawMessage)
 	var preparedBatch pgtype.UUID
 	var normalizedBatch pgtype.UUID
 
@@ -105,6 +111,7 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 		}
 		if !preparedBatch.Valid || preparedBatch.Bytes != batchID.Bytes {
 			clear(contactCache)
+			clear(borderoCache)
 			preparedBatch = batchID
 		}
 		preparedRecords := make([]json.RawMessage, 0, len(records))
@@ -120,13 +127,50 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 			if receivableNeedsDetail(list.Status) {
 				detailPayload, err := client.GetReceivable(ctx, list.ID)
 				if err != nil {
+					if errors.Is(err, ErrBlingAPIScopeInsufficient) {
+						return nil, errors.Join(errBlingReceivableDetailScopeDenied, err)
+					}
 					return nil, err
 				}
 				detail, err := parseReceivableAPIDetail(detailPayload, list.ID)
-				if err != nil || detail.Status != list.Status || detail.Contact.ID != list.Contact.ID {
-					return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, receivableSchemaField("BLING_RECEIVABLE_DETAIL_STATUS_MISMATCH"), err)
+				if err != nil {
+					return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, err)
+				}
+				if detail.Contact.ID != list.Contact.ID {
+					return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, receivableSchemaField("BLING_RECEIVABLE_DETAIL_CONTACT_MISMATCH"))
 				}
 				prepared.Detail = detailPayload
+				// The detail read happens after the list read. Its status can be
+				// newer if a title was settled between the two API requests.
+				if detail.Status == 2 {
+					borderoReferences, err := parseReceivableBorderoReferences(detail.Borderos)
+					if err != nil {
+						return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, err)
+					}
+					if len(borderoReferences) == 0 {
+						return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, receivableSchemaField("BLING_RECEIVABLE_PAID_BORDEROS_MISSING"))
+					}
+					for _, reference := range borderoReferences {
+						if reference.ID <= 0 {
+							return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, receivableSchemaField("BLING_RECEIVABLE_BORDERO_ID_INVALID"))
+						}
+						bordero, ok := borderoCache[reference.ID]
+						if !ok {
+							bordero, err = client.GetBordero(ctx, reference.ID)
+							if err != nil {
+								if errors.Is(err, ErrBlingAPIScopeInsufficient) {
+									return nil, errors.Join(errBlingReceivableBorderoScopeDenied, err)
+								}
+								return nil, err
+							}
+							if len(borderoCache) >= maxPayableLookupCache {
+								clear(borderoCache)
+							}
+							borderoCache[reference.ID] = bordero
+						}
+						prepared.Borderos = append(prepared.Borderos, bordero)
+					}
+				}
 			}
 			contactID := list.Contact.ID
 			contactPayload, ok := contactCache[contactID]
@@ -139,6 +183,9 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 				if parseErr != nil && contactID > 0 {
 					contactPayload, err = client.GetContact(ctx, contactID)
 					if err != nil {
+						if errors.Is(err, ErrBlingAPIScopeInsufficient) {
+							return nil, errors.Join(errBlingReceivableContactScopeDenied, err)
+						}
 						return nil, errors.Join(errBlingReceivableDetailSchemaMismatch, parseErr, err)
 					}
 					contactName, parseErr = parseReceivableContactDetail(contactPayload, contactID)
@@ -211,8 +258,11 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 			}
 			if len(prepared.Detail) > 0 {
 				detail, err := parseReceivableAPIDetail(prepared.Detail, list.ID)
-				if err != nil || detail.Status != list.Status || detail.Contact.ID != list.Contact.ID {
+				if err != nil {
 					return errors.Join(errBlingReceivableDetailSchemaMismatch, err)
+				}
+				if detail.Contact.ID != list.Contact.ID {
+					return errors.Join(errBlingReceivableDetailSchemaMismatch, receivableSchemaField("BLING_RECEIVABLE_DETAIL_CONTACT_MISMATCH"))
 				}
 				receivable, err = normalizedReceivableFromDetail(detail, receivable)
 				if err != nil {
@@ -265,13 +315,82 @@ func normalizeReceivablesAPISnapshotPage(client *BlingAPIClient) (
 			if inserted != 1 {
 				return fmt.Errorf("%w: duplicate receivable identity in daily snapshot", ErrBlingAPISchemaMismatch)
 			}
+			if len(prepared.Detail) > 0 {
+				detail, err := parseReceivableAPIDetail(prepared.Detail, list.ID)
+				if err != nil {
+					return errors.Join(errBlingReceivableDetailSchemaMismatch, err)
+				}
+				if detail.Status == 2 {
+					candidate, err := parseReceivableBorderoReceipt(prepared.Borderos, detail)
+					if err != nil {
+						return errors.Join(errBlingReceivableDetailSchemaMismatch, err)
+					}
+					for _, bordero := range candidate.Borderos {
+						if _, err := persistCurrentBlingEntity(ctx, queries, connectionID, batchID, "bling.bordero", strconv.FormatInt(bordero.ID, 10), bordero.Payload); err != nil {
+							return fmt.Errorf("persist Bling receivable bordero: %w", err)
+						}
+					}
+					rawPayload, err := json.Marshal(struct {
+						CustomerName             string            `json:"customer_name"`
+						ExternalDocument         string            `json:"external_document"`
+						PaymentMethod            string            `json:"payment_method"`
+						ReceiptDate              string            `json:"receipt_date"`
+						Fee                      string            `json:"fee"`
+						Amount                   string            `json:"amount"`
+						FinancialAccountSourceID string            `json:"financial_account_source_id"`
+						Borderos                 []json.RawMessage `json:"borderos"`
+					}{receivable.CustomerName, candidate.Document, candidate.PaymentMethod, candidate.ReceiptDate.Format("2006-01-02"), candidate.Fee.String(), candidate.Amount.String(), strconv.FormatInt(candidate.FinancialAccountSourceID, 10), candidate.Payloads})
+					if err != nil {
+						return fmt.Errorf("encode Bling API receipt: %w", err)
+					}
+					receiptRawID, err := persistCurrentBlingEntity(ctx, queries, connectionID, batchID, receivableBorderoReceiptSourceEntity, receivable.SourceID, rawPayload)
+					if err != nil {
+						return fmt.Errorf("persist Bling API receipt source: %w", err)
+					}
+					receiptAmount, err := numeric(candidate.Amount)
+					if err != nil {
+						return fmt.Errorf("convert Bling API receipt amount: %w", err)
+					}
+					if _, err := queries.UpsertReceipt(ctx, database.UpsertReceiptParams{
+						ConnectionID: connectionID, SourceEntity: receivableBorderoReceiptSourceEntity,
+						SourceID: receivable.SourceID, ReceiptDate: pgtype.Date{Time: candidate.ReceiptDate, Valid: true},
+						Amount: receiptAmount, Status: "CONFIRMED", RawRecordID: receiptRawID,
+					}); err != nil {
+						return fmt.Errorf("persist Bling API receipt: %w", err)
+					}
+				}
+			}
 		}
 		return nil
 	}
 	return prepare, normalize, func() string { return "" }
 }
 
-func receivableNeedsDetail(status int64) bool { return status != 2 && status != 5 }
+// Paid receivables still need their detail payload for DRE category and
+// competence. Cancelled titles are the only status that does not need detail.
+// Fetching detail is deliberately separate from requiring an open balance:
+// a paid title has no remaining balance, but is still a source fact.
+func receivableNeedsDetail(status int64) bool { return status != 5 }
+
+func receivableNeedsOpenBalance(status int64) bool { return status != 2 && status != 5 }
+
+func parseReceivableBorderoReferences(payload json.RawMessage) ([]receivableAPISourceReference, error) {
+	if len(payload) == 0 || string(payload) == "null" {
+		return nil, nil
+	}
+	var ids []int64
+	if err := json.Unmarshal(payload, &ids); err != nil {
+		return nil, receivableSchemaField("BLING_RECEIVABLE_BORDERO_REFERENCES_INVALID")
+	}
+	references := make([]receivableAPISourceReference, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, receivableSchemaField("BLING_RECEIVABLE_BORDERO_ID_INVALID")
+		}
+		references = append(references, receivableAPISourceReference{ID: id})
+	}
+	return references, nil
+}
 
 func parseReceivableAPIListRecord(payload []byte) (receivableAPIListRecord, error) {
 	var list receivableAPIListRecord
@@ -292,8 +411,21 @@ func parseReceivableAPIListRecord(payload []byte) (receivableAPIListRecord, erro
 
 func parseReceivableAPIDetail(payload []byte, expectedID int64) (receivableAPIDetail, error) {
 	var detail receivableAPIDetail
-	if len(payload) == 0 || json.Unmarshal(payload, &detail) != nil || detail.ID != expectedID || detail.ID <= 0 {
+	if len(payload) == 0 {
 		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_DETAIL_ID_INVALID")
+	}
+	if err := json.Unmarshal(payload, &detail); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			return receivableAPIDetail{}, receivableSchemaField(receivableDetailJSONTypeCode(typeErr.Field))
+		}
+		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_DETAIL_JSON_INVALID")
+	}
+	if detail.ID <= 0 {
+		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_DETAIL_ID_INVALID")
+	}
+	if detail.ID != expectedID {
+		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_DETAIL_ID_MISMATCH")
 	}
 	if detail.Status < 1 || detail.Status > 7 {
 		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_STATUS_INVALID")
@@ -310,12 +442,48 @@ func parseReceivableAPIDetail(payload []byte, expectedID int64) (receivableAPIDe
 	if _, err := parseRequiredAPIMoney(detail.Amount); err != nil {
 		return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_AMOUNT_INVALID")
 	}
-	if receivableNeedsDetail(detail.Status) {
+	if receivableNeedsOpenBalance(detail.Status) {
 		if _, err := parseRequiredAPIMoney(detail.OpenAmount); err != nil {
 			return receivableAPIDetail{}, receivableSchemaField("BLING_RECEIVABLE_OPEN_BALANCE_INVALID")
 		}
 	}
 	return detail, nil
+}
+
+func receivableDetailJSONTypeCode(field string) string {
+	root := strings.Split(field, ".")[0]
+	code := "OTHER"
+	switch root {
+	case "id":
+		code = "ID"
+	case "situacao":
+		code = "STATUS"
+	case "vencimento":
+		code = "DUE_DATE"
+	case "dataEmissao":
+		code = "ISSUE_DATE"
+	case "valor":
+		code = "AMOUNT"
+	case "saldo":
+		code = "OPEN_BALANCE"
+	case "numeroDocumento":
+		code = "DOCUMENT"
+	case "competencia":
+		code = "COMPETENCE"
+	case "contato":
+		code = "CONTACT"
+	case "formaPagamento":
+		code = "PAYMENT_METHOD"
+	case "portador":
+		code = "FINANCIAL_ACCOUNT"
+	case "contaContabil":
+		code = "ACCOUNTING_ACCOUNT"
+	case "categoria":
+		code = "CATEGORY"
+	case "borderos":
+		code = "BORDEROS"
+	}
+	return "BLING_RECEIVABLE_DETAIL_JSON_TYPE_" + code
 }
 
 func validateReceivableSourceReferences(references ...*receivableAPISourceReference) error {
@@ -379,7 +547,7 @@ func normalizedReceivableFromDetail(detail receivableAPIDetail, base normalizedR
 		return normalizedReceivable{}, receivableSchemaField("BLING_RECEIVABLE_AMOUNT_INVALID")
 	}
 	base.OpenBalance = zeroReceivableNumeric()
-	if receivableNeedsDetail(detail.Status) {
+	if receivableNeedsOpenBalance(detail.Status) {
 		base.OpenBalance, err = parseRequiredAPIMoney(detail.OpenAmount)
 		if err != nil {
 			return normalizedReceivable{}, receivableSchemaField("BLING_RECEIVABLE_OPEN_BALANCE_INVALID")

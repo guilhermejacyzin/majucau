@@ -9,9 +9,10 @@ GRANT USAGE ON SCHEMA public TO majucau_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM majucau_runtime;
 
--- The worker currently reads only the integration and dashboard relations.
--- New modules must add the exact relations they use instead of inheriting
--- access to every financial and identity table.
+-- The worker reads integration/dashboard data and the sanitized DRE memory.
+-- New modules must add only the exact relations they use instead of inheriting
+-- access to every financial and identity table. DRE source ingestion remains
+-- read-only until a separately reviewed writer and its grants are implemented.
 GRANT SELECT ON TABLE
   integration_connections,
   integration_status,
@@ -59,6 +60,10 @@ GRANT SELECT (id, reason_code, evidence_ref, approved_at, amount_signed)
   ON TABLE dre_adjustments TO majucau_runtime;
 GRANT SELECT (id, rule_code, version, status)
   ON TABLE financial_rule_versions TO majucau_runtime;
+-- The DRE memory reader needs only the execution identity, rule reference,
+-- competence status, completion timestamp, and immutable input hash.
+GRANT SELECT (id, calculation_type, rule_version_id, finished_at, status, input_hash)
+  ON TABLE calculation_runs TO majucau_runtime;
 
 -- Writes are restricted to the configuration, sync ledger, RAW ingestion,
 -- cursors, normalized financial facts, and bounded snapshot/checkpoint rows.

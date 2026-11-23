@@ -4,6 +4,25 @@ Atualizado em 08/11/2026. Este registro substitui a conclusão anterior de que
 a abertura da primeira semana deveria sempre repetir o valor do card, sem
 considerar movimentos conciliados ocorridos depois da data-base.
 
+## Correção da regra do card — 21/11/2026
+
+A responsável corrigiu a regra: **o card apenas busca o saldo diário já
+registrado e mostra o saldo da data conciliada mais recente**. O card não soma
+movimentos, receitas ou despesas. A soma semanal existe apenas na projeção do
+gráfico. Portanto, os passos 3 e 4 deste registro, quando descrevem somas para
+atualizar o card, estão supersedidos.
+
+Auditoria da especificação OpenAPI oficial em 21/11/2026: a lista `GET /caixas`
+não expõe saldo final diário. No detalhe `GET /caixas/{idCaixa}`, o campo
+`saldo` é documentado como indicador `S`/`N` de ajuste de saldo após o
+lançamento, não como valor monetário. `GET /contas-contabeis` lista identidade
+e configuração da conta, não o saldo. Assim, o card foi ajustado para ler o
+registro diário mais recente já armazenado, mas a atualização automática desse
+registro depende de identificar uma fonte que forneça o saldo diário do
+relatório Caixa e Bancos (endpoint documentado adicional ou importação do
+relatório). O checkpoint disponível no banco local continua sendo
+R$ 62.548,33 de 06/11/2026; ele não comprova o saldo de uma data posterior.
+
 ## O que os prints comprovam
 
 - A fórmula de cada semana mostrada é internamente consistente:
@@ -38,12 +57,11 @@ tela do Bling ao vivo para descobrir a situação de cada movimento.
    pelo filtro. O conjunto contém apenas a identificação necessária para
    reconhecer os conciliados; os lançamentos e valores continuam vindo da
    leitura oficial geral de movimentos.
-3. O card de saldo parte do último checkpoint de saldo do Itaú aprovado e soma
-   somente os movimentos conciliados posteriores até a data consultada.
-4. Na primeira semana visível, a abertura parte do mesmo checkpoint e carrega
-   somente os movimentos conciliados anteriores ao início escolhido. A partir
-   daí, cada fechamento semanal alimenta a semana seguinte. Movimentos do
-   período continuam compondo entradas e saídas conforme o relatório.
+3. **Regra supersedida para o card:** o card não soma movimentos; a regra atual
+   é ler o saldo da data conciliada mais recente já armazenado.
+4. Para o gráfico, a abertura deve usar o saldo diário de referência e cada
+   fechamento semanal alimenta a semana seguinte por meio da projeção de
+   receitas líquidas menos despesas. Isso não altera o valor exibido no card.
 5. Se a consulta não terminar, as páginas estiverem incompletas ou os retratos
    não pertencerem à mesma execução, o Majucau não avança o saldo com dados
    misturados: mantém o último dado válido e sinaliza estado parcial.

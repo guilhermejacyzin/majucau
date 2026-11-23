@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Tooltip } from './components/Tooltip'
 import type { TooltipId } from './tooltips'
-import type { DashboardCashFlowPeriod, DashboardCashMovementRow, DashboardMetric, DashboardPayableRow, DashboardReceivableRow, DashboardReceivablesByMethod, DashboardSnapshot, DRECalculationMemory, DREMemoryAdapter, DREMemoryLine as PersistedDRELine, DREMemoryResult } from './bootstrap'
+import type { DashboardCashFlowPeriod, DashboardCashMovementRow, DashboardMetric, DashboardPayableRow, DashboardReceivableRow, DashboardReceiptRow, DashboardReceivablesByMethod, DashboardSnapshot, DRECalculationMemory, DREMemoryAdapter, DREMemoryLine as PersistedDRELine, DREMemoryResult } from './bootstrap'
 import { formatBRL, formatPercentVariation } from './money'
 import sidebarReference from './assets/images/mocap-sidebar.png'
 
@@ -50,7 +50,7 @@ type ScreenConfig = { number: string; title: string; subtitle: string; cards: Ca
 const configs: Record<Exclude<MockupScreenKey, 'integrations'>, ScreenConfig> = {
   executive: { number: '01', title: 'VISÃO EXECUTIVA', subtitle: 'Panorama financeiro e operacional do negócio', cards: [{ label: 'SALDO ATUAL', icon: 'bank', tone: 'green', supporting: 'Banco conciliado' }, { label: 'A RECEBER', icon: 'receivable', tone: 'blue', supporting: '60 dias · valor líquido' }, { label: 'A PAGAR', icon: 'payable', tone: 'orange', supporting: '60 dias · contas a pagar' }, { label: 'MENOR SALDO 30 / 60 DIAS', icon: 'trend', tone: 'blue', variant: 'minimum-balance' }], middleTitle: 'FLUXO DE CAIXA PROJETADO', middleSubtitle: 'Próximos 30 dias', rightTitle: 'DISTRIBUIÇÃO DOS RECEBÍVEIS', rightSubtitle: 'Valor líquido por forma de recebimento, conforme Contas a Receber.', lower: [{ label: 'VENDAS DO MÊS', icon: 'cart', tone: 'blue', supporting: 'Meta' }, { label: 'MARGEM BRUTA', icon: 'chart', tone: 'green', supporting: 'Meta' }, { label: 'ESTOQUE / COBERTURA', icon: 'box', tone: 'orange', supporting: 'Cacau, embalagens e acabados' }, { label: 'PRODUÇÃO PREVISTA', icon: 'production', tone: 'blue', supporting: 'Próximas 2 semanas' }, { label: 'COMPRAS PREVISTAS', icon: 'shopping', tone: 'purple', supporting: 'Próximos 15 dias' }], alerts: ['Saldo projetado abaixo da reserva mínima'], chart: true },
   cashflow: { number: '02', title: 'FLUXO DE CAIXA', subtitle: 'Realizado, previsto e projetado do caixa', cards: [{ label: 'SALDO ATUAL', icon: 'bank', tone: 'green', supporting: 'Banco conciliado' }, { label: 'ENTRADAS', icon: 'trend', tone: 'green', supporting: 'Realizado + previsto', variant: 'period-comparison' }, { label: 'SAÍDAS', icon: 'trend', tone: 'orange', supporting: 'Compromissos e pagamentos', variant: 'period-comparison' }, { label: 'MENOR SALDO 30 / 60 DIAS', icon: 'trend', tone: 'blue', variant: 'minimum-balance' }], middleTitle: 'FLUXO DE CAIXA CONSOLIDADO', middleSubtitle: 'Próximos 30 dias', rightTitle: 'SEMANA CRÍTICA', rightSubtitle: 'Maior total de despesas / compromissos', lower: [{ label: 'RECEBIDO NO MÊS', icon: 'cart', tone: 'blue', supporting: 'Até a data-base' }, { label: 'PAGO NO MÊS', icon: 'document', tone: 'red', supporting: 'Até a data-base' }, { label: 'RESERVA MÍNIMA', icon: 'wallet', tone: 'orange', supporting: 'Parametrizada' }, { label: 'SALDO TRANSFERÍVEL', icon: 'flow', tone: 'blue', supporting: 'Aplicação possível' }, { label: 'NÍVEL DE CAIXA', icon: 'chart', tone: 'blue', supporting: 'Acima da reserva' }], alerts: ['Saldo projetado abaixo da reserva mínima'], chart: true, layout: 'critical' },
-  receivables: { number: '03', title: 'CONTAS A RECEBER', subtitle: 'Recebíveis e recebimentos', cards: [{ label: 'TOTAL A RECEBER', icon: 'bank', tone: 'green', supporting: 'Clientes e boletos' }, { label: 'EM ATRASO', icon: 'clock', tone: 'orange', supporting: 'Recebimentos' }, { label: 'TOTAL RECEBIDO', icon: 'trend', tone: 'green', supporting: 'Entradas conciliadas no mês' }], middleTitle: 'RECEBÍVEIS', middleSubtitle: 'Títulos em aberto e previstos', rightTitle: 'DISTRIBUIÇÃO DOS RECEBÍVEIS', rightSubtitle: 'Valor líquido por forma de recebimento, conforme Contas a Receber.', distributionEmptyMessage: 'Sem dados disponíveis', lower: [{ label: 'PIX', icon: 'money', tone: 'blue', supporting: 'Valor líquido em Contas a Receber' }, { label: 'BOLETOS', icon: 'document', tone: 'green', supporting: 'Valor líquido em Contas a Receber' }, { label: 'CARTÃO', icon: 'money', tone: 'blue', supporting: 'Valor líquido em Contas a Receber' }], alerts: [], table: ['Cliente', 'Origem', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'] },
+  receivables: { number: '03', title: 'CONTAS A RECEBER', subtitle: 'Recebíveis e recebimentos', cards: [{ label: 'TOTAL A RECEBER', icon: 'bank', tone: 'green', supporting: 'Clientes e boletos' }, { label: 'EM ATRASO', icon: 'clock', tone: 'orange', supporting: 'Recebimentos' }, { label: 'TOTAL RECEBIDO', icon: 'trend', tone: 'green', supporting: 'Recebido líquido no período' }], middleTitle: 'RECEBÍVEIS', middleSubtitle: 'Títulos em aberto e previstos', rightTitle: 'DISTRIBUIÇÃO DOS RECEBÍVEIS', rightSubtitle: 'Valor líquido agrupado pelo tipo de pagamento cadastrado no Bling.', distributionEmptyMessage: 'Sem dados disponíveis', lower: [{ label: 'PIX', icon: 'money', tone: 'blue', supporting: 'Valor líquido em Contas a Receber' }, { label: 'BOLETOS', icon: 'document', tone: 'green', supporting: 'Valor líquido em Contas a Receber' }, { label: 'CARTÃO', icon: 'money', tone: 'blue', supporting: 'Valor líquido em Contas a Receber' }, { label: 'DEPÓSITO BANCÁRIO', icon: 'bank', tone: 'green', supporting: 'Tipo 16 no cadastro de pagamento Bling' }, { label: 'CARTEIRA DIGITAL / TRANSFERÊNCIA', icon: 'bank', tone: 'purple', supporting: 'Tipo 18 no cadastro de pagamento Bling' }, { label: 'NÃO IDENTIFICADOS', icon: 'warning', tone: 'orange', supporting: 'Forma sem tipo reconhecido na origem' }], alerts: [], table: ['Cliente', 'Origem', 'Forma de recebimento', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'] },
   payables: { number: '04', title: 'CONTAS A PAGAR', subtitle: 'Títulos a pagar por data de vencimento', cards: [{ label: 'TOTAL A PAGAR NA DATA', icon: 'document', tone: 'orange', supporting: 'Total com vencimento no período' }, { label: 'VENCE NA DATA', icon: 'calendar', tone: 'blue', supporting: 'Quantidade de contas no período' }, { label: 'EM ATRASO NA DATA', icon: 'clock', tone: 'orange', supporting: 'Saldo vencido antes do período' }], middleTitle: 'OBRIGAÇÕES', middleSubtitle: 'Títulos a pagar e vencimentos', rightTitle: 'DISTRIBUIÇÃO A PAGAR', rightSubtitle: 'Por status', lower: [], alerts: ['Contas a pagar vencendo hoje', 'Obrigações em atraso'], table: ['Fornecedor', 'Documento', 'Vencimento', 'Valor', 'Categoria', 'Status'] },
   dre: { number: '06', title: 'DRE', subtitle: 'Demonstrativo do resultado do exercício', cards: [{ label: 'RECEITA BRUTA', icon: 'chart', tone: 'green', supporting: 'Mês atual' }, { label: 'RECEITA LÍQUIDA', icon: 'trend', tone: 'blue', supporting: 'Após deduções' }, { label: 'LUCRO BRUTO', icon: 'box', tone: 'orange', supporting: 'Margem' }, { label: 'RESULTADO LÍQUIDO', icon: 'database', tone: 'green', supporting: 'DRE Majucau' }], middleTitle: 'DRE CONSOLIDADA', middleSubtitle: 'Competência selecionada', rightTitle: 'COMPOSIÇÃO DO RESULTADO', rightSubtitle: 'Principais blocos', lower: [{ label: 'CMV / CPV', icon: 'box', tone: 'green', supporting: 'Base Bling' }, { label: 'DESPESAS', icon: 'chart', tone: 'green', supporting: 'Operacionais' }, { label: 'PERDAS', icon: 'warning', tone: 'orange', supporting: 'Sem dupla contagem' }, { label: 'TRIBUTOS', icon: 'document', tone: 'blue', supporting: 'Competência' }, { label: 'UNMAPPED', icon: 'document', tone: 'purple', supporting: 'Lançamentos pendentes' }], alerts: ['Lançamentos UNMAPPED na DRE', 'Perdas com competência pendente', 'Resultado financeiro em revisão', 'Sem conta automática de fechamento'], table: ['Descrição', 'Valor (R$)'] },
   'trial-balance': { number: '07', title: 'BALANCETE', subtitle: 'Débitos, créditos e saldos com rastreabilidade', cards: [{ label: 'DÉBITOS', icon: 'bank', tone: 'green', supporting: 'Período' }, { label: 'CRÉDITOS', icon: 'trend', tone: 'blue', supporting: 'Período' }, { label: 'SALDO', icon: 'document', tone: 'orange', supporting: 'Sem conta de ajuste' }, { label: 'DIVERGÊNCIAS', icon: 'warning', tone: 'red', supporting: 'Revisão necessária' }], middleTitle: 'LANÇAMENTOS DO BALANCETE', middleSubtitle: 'Competência selecionada', rightTitle: 'COMPOSIÇÃO DOS SALDOS', rightSubtitle: 'Por grupo contábil', lower: [{ label: 'LANÇAMENTOS', icon: 'cart', tone: 'blue', supporting: 'No período' }, { label: 'CONTRAPARTIDAS', icon: 'chart', tone: 'green', supporting: 'Rastreáveis' }, { label: 'SALDOS INICIAIS', icon: 'box', tone: 'orange', supporting: 'Pendente' }, { label: 'SEM AJUSTE', icon: 'reconcile', tone: 'blue', supporting: 'Sem conta automática' }, { label: 'ORIGEM', icon: 'control', tone: 'purple', supporting: 'Bling + Majucau' }], alerts: ['Divergências de saldo / contrapartida', 'Saldos iniciais permanecem abertos', 'Ausência de saldo inicial não vira zero', 'Sem conta automática para fechar diferença'], table: ['Conta', 'Descrição', 'Débito', 'Crédito', 'Saldo', 'Status'] },
@@ -97,11 +97,30 @@ function displayMoney(value?: string): string {
 }
 
 function receivableTableRow(row: DashboardReceivableRow): string[] {
-  return [row.customer || '—', row.origin, row.due_date || '—', displayMoney(row.gross_value), displayMoney(row.net_value), row.status]
+  return [row.customer || '—', row.origin, row.payment_method || 'Não informada', row.due_date || '—', displayMoney(row.gross_value), displayMoney(row.net_value), row.status]
 }
 
-function cashMovementTableRow(row: DashboardCashMovementRow): string[] {
-  return [row.date || '—', row.account || '—', row.origin || '—', displayMoney(row.value)]
+function receivableMethodGroup(row: DashboardReceivableRow): keyof DashboardReceivablesByMethod {
+  const sourceGroup = (row.payment_group ?? '').trim().toUpperCase()
+  if (sourceGroup === 'PIX') return 'pix'
+  if (sourceGroup === 'BOLETO') return 'boleto'
+  if (sourceGroup === 'CARD') return 'card'
+  if (sourceGroup === 'BANK_DEPOSIT') return 'bank_deposit'
+  if (sourceGroup === 'DIGITAL_WALLET') return 'digital_wallet'
+  const method = (row.payment_method ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (method.includes('pix')) return 'pix'
+  if (method.includes('boleto')) return 'boleto'
+  if (method.includes('nuvempago') || method.includes('nuvem pago')) return 'card'
+  if (method.includes('cart') || method.includes('credit') || method.includes('debit')) return 'card'
+  return 'unclassified'
+}
+
+function overdueReceivableTableRow(row: DashboardReceivableRow): string[] {
+  return [row.customer || '—', row.origin, row.payment_method || 'Não informada', row.due_date || '—', displayMoney(row.gross_value), displayMoney(row.net_value), displayMoney(row.open_balance), row.status]
+}
+
+function receiptTableRow(row: DashboardReceiptRow): string[] {
+  return [row.date || '—', row.customer || '—', row.document || '—', row.method || '—', displayMoney(row.value)]
 }
 
 function payableTableRow(row: DashboardPayableRow): string[] {
@@ -159,6 +178,26 @@ function sumReceivableRows(rows: DashboardReceivableRow[], valueKey: 'net_value'
   const negativeTotal = units < 0n
   const absolute = negativeTotal ? -units : units
   return { value: `${negativeTotal ? '-' : ''}${absolute / 10_000n}.${(absolute % 10_000n).toString().padStart(4, '0')}`, count: rows.length, state: 'CONFIRMED', source_system: 'BLING' }
+}
+
+function sumOpenReceivableBalances(rows: DashboardReceivableRow[], availableState: DashboardMetric['state'], sourceAvailable: boolean): DashboardMetric {
+  if (!sourceAvailable || availableState === 'UNAVAILABLE') return { state: 'UNAVAILABLE', source_system: 'BLING' }
+  let units = 0n
+  for (const row of rows) {
+    const value = row.open_balance?.trim() ?? ''
+    const match = /^(-?)(\d{1,15})(?:\.(\d{1,4}))?$/.exec(value)
+    if (!match) return { state: 'UNAVAILABLE', source_system: 'BLING' }
+    const amount = BigInt(match[2]) * 10_000n + BigInt((match[3] ?? '').padEnd(4, '0'))
+    units += match[1] ? -amount : amount
+  }
+  const negative = units < 0n
+  const absolute = negative ? -units : units
+  return {
+    value: `${negative ? '-' : ''}${absolute / 10_000n}.${(absolute % 10_000n).toString().padStart(4, '0')}`,
+    count: rows.length,
+    state: availableState,
+    source_system: 'BLING',
+  }
 }
 
 function sumCashMovementRows(rows: DashboardCashMovementRow[]): DashboardMetric {
@@ -294,11 +333,11 @@ function rangeAfterThroughChange(current: { from: string; through: string }, thr
 
 function CashFlowWeeklyTable({ periods }: { periods: DashboardCashFlowPeriod[] }) {
   const notAvailable: DashboardMetric = { state: 'UNAVAILABLE', source_system: 'BLING' }
-  const rows: Array<{ label: string; metrics: Array<DashboardMetric | string>; total?: DashboardMetric | string }> = [
-    { label: 'Saldo inicial', metrics: periods.map((period) => period.opening_balance ?? notAvailable), total: periods[0]?.opening_balance ?? notAvailable },
-    { label: 'Receitas', metrics: periods.map((period) => period.inflows), total: sumCashFlowMetrics(periods.map((period) => period.inflows)) },
-    { label: 'Despesas', metrics: periods.map((period) => period.outflows), total: sumCashFlowMetrics(periods.map((period) => period.outflows)) },
-    { label: 'Saldo acumulado', metrics: periods.map((period) => period.closing_balance ?? notAvailable), total: periods[periods.length - 1]?.closing_balance ?? notAvailable },
+  const rows: Array<{ label: string; metrics: Array<DashboardMetric | string> }> = [
+    { label: 'Saldo inicial', metrics: periods.map((period) => period.opening_balance ?? notAvailable) },
+    { label: 'Receitas', metrics: periods.map((period) => period.inflows) },
+    { label: 'Despesas', metrics: periods.map((period) => period.outflows) },
+    { label: 'Saldo acumulado', metrics: periods.map((period) => period.closing_balance ?? notAvailable) },
   ]
   const metricText = (metric?: DashboardMetric | string) => typeof metric === 'string' ? metric : !metric?.value || metric.state === 'UNAVAILABLE' ? '—' : formatBRL(metric.value)
   const isNegative = (metric?: DashboardMetric | string) => {
@@ -309,7 +348,7 @@ function CashFlowWeeklyTable({ periods }: { periods: DashboardCashFlowPeriod[] }
     const [year, month, day] = value.split('-')
     return `${day}/${month}/${year}`
   }
-  return <section className="mocap-panel mocap-cashflow-table" aria-label="Tabela semanal do fluxo de caixa"><div className="mocap-panel-heading"><div><Icon icon="calendar" /><div><h2>FLUXO DE CAIXA POR SEMANA</h2><p>Contas a Receber pelo valor líquido e Contas a Pagar, agrupadas pela data de vencimento</p></div></div></div><div className="mocap-table-scroll"><table><thead><tr><th>Período</th>{periods.map((period) => <th key={`${period.from}-${period.through}`}>{dateLabel(period.from)} a<br />{dateLabel(period.through)}</th>)}<th>Total</th></tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th>{row.metrics.map((metric, index) => <td key={`${row.label}-${periods[index]?.from ?? index}`} className={isNegative(metric) ? 'mocap-negative-value' : undefined}>{metricText(metric)}</td>)}<td className={isNegative(row.total) ? 'mocap-negative-value' : undefined}>{metricText(row.total)}</td></tr>)}</tbody></table></div><p className="mocap-cashflow-table-note">Se houver mais semanas, use a barra inferior para vê-las. Saldos sem confirmação oficial permanecem como “—”. O saldo final é calculado por saldo inicial + receitas − despesas.</p></section>
+  return <section className="mocap-panel mocap-cashflow-table" aria-label="Tabela semanal do fluxo de caixa"><div className="mocap-panel-heading"><div><Icon icon="calendar" /><div><h2>FLUXO DE CAIXA POR SEMANA</h2><p>Contas a Receber pelo valor líquido e Contas a Pagar, agrupadas pela data de vencimento</p></div></div></div><div className="mocap-table-scroll"><table><thead><tr><th>Período</th>{periods.map((period) => <th key={`${period.from}-${period.through}`}>{dateLabel(period.from)} a<br />{dateLabel(period.through)}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th>{row.metrics.map((metric, index) => <td key={`${row.label}-${periods[index]?.from ?? index}`} className={isNegative(metric) ? 'mocap-negative-value' : undefined}>{metricText(metric)}</td>)}</tr>)}</tbody></table></div><p className="mocap-cashflow-table-note">Se houver mais semanas, use a barra inferior para vê-las. Saldos sem confirmação oficial permanecem como “—”. O saldo final é calculado por saldo inicial + receitas − despesas.</p></section>
 }
 
 function metricForCard(screen: MockupScreenKey, label: string, snapshot?: DashboardSnapshot): DashboardMetric | undefined {
@@ -353,6 +392,25 @@ function withSnapshot(screen: MockupScreenKey, card: Card, snapshot?: DashboardS
     ...card,
     value: metric.value,
     supporting: card.supporting,
+  }
+}
+
+const dreCardLineCodes: Record<string, string> = {
+  'RECEITA BRUTA': 'GROSS_REVENUE',
+  'RECEITA LÍQUIDA': 'NET_REVENUE',
+  'LUCRO BRUTO': 'GROSS_PROFIT',
+  'RESULTADO LÍQUIDO': 'NET_INCOME',
+}
+
+function withDREMemory(card: Card, memory: DRECalculationMemory | undefined, competence: string): Card {
+  const code = dreCardLineCodes[card.label]
+  if (!code) return card
+  const line = memory?.lines.find((item) => item.code === code)
+  const status = memory?.status === 'CONFIRMED' ? 'Conferido' : memory?.status === 'DIVERGENT' ? 'Divergente' : 'Provisório'
+  return {
+    ...card,
+    value: line?.available && line.amount ? line.amount : undefined,
+    supporting: line?.available ? `${status} · ${competence}` : `Sem valor validado · ${competence}`,
   }
 }
 
@@ -480,10 +538,12 @@ function EmptyDistribution({ title, subtitle, onNavigate, emptyMessage = 'Sem da
     { label: 'PIX', metric: receivablesByMethod?.pix },
     { label: 'Boletos', metric: receivablesByMethod?.boleto },
     { label: 'Cartão', metric: receivablesByMethod?.card },
+    { label: 'Depósito bancário', metric: receivablesByMethod?.bank_deposit },
+    { label: 'Carteira digital / transferência', metric: receivablesByMethod?.digital_wallet },
     { label: 'Não identificados', metric: receivablesByMethod?.unclassified },
   ] : []
   const legendItems = isReceivables ? methodItems.map((item) => ({ label: item.label, value: item.metric?.state === 'UNAVAILABLE' ? undefined : item.metric?.value })) : (items ?? ['Confirmado', 'Provisório', 'Pendente', 'Divergente']).map((label) => ({ label, value: undefined }))
-  const colors = ['dot-teal', 'dot-blue', 'dot-orange', 'dot-purple']
+  const colors = ['dot-teal', 'dot-blue', 'dot-orange', 'dot-purple', 'dot-green', 'dot-gray']
   const toUnits = (value?: string) => {
     if (!value || !/^-?\d{1,15}(?:\.\d{1,4})?$/.test(value.trim())) return 0n
     const normalized = value.trim()
@@ -502,7 +562,7 @@ function EmptyDistribution({ title, subtitle, onNavigate, emptyMessage = 'Sem da
   const chartStops = chartValues.map((value, index) => {
     const start = chartCursor
     chartCursor += chartTotalUnits > 0n ? (index === chartValues.length - 1 ? 10_000n - chartCursor : value * 10_000n / chartTotalUnits) : 0n
-    return `${['#0c8b88', '#2877eb', '#ffb334', '#8b41dd'][index]} ${Number(start) / 100}% ${Number(chartCursor) / 100}%`
+    return `${['#0c8b88', '#2877eb', '#ffb334', '#8b41dd', '#0ca678', '#9aa7b7'][index]} ${Number(start) / 100}% ${Number(chartCursor) / 100}%`
   })
   const chartStyle = chartTotalUnits > 0n ? { background: `conic-gradient(${chartStops.join(', ')})` } : undefined
   const chartTotalLabel = isReceivables && receivablesByMethod && receivablesTotal?.value !== undefined && receivablesTotal.state !== 'UNAVAILABLE' && chartValues.every((_, index) => methodItems[index].metric?.state !== 'UNAVAILABLE') ? formatBRL(receivablesTotal.value) : emptyMessage
@@ -514,8 +574,8 @@ function EmptyDistribution({ title, subtitle, onNavigate, emptyMessage = 'Sem da
     </div>
     {isReceivables
       ? <div className="mocap-distribution-explainer"><div className="mocap-status-meanings">
-        <p><strong>PIX, boletos e cartão:</strong> valores líquidos agrupados pela forma de pagamento identificada no relatório.</p>
-        <p><strong>Não identificados:</strong> títulos cuja forma de pagamento não veio informada ou não corresponde às categorias acima.</p>
+        <p><strong>Classificação:</strong> usa o tipo de pagamento registrado na forma de pagamento da origem, preservando o nome original nos detalhes.</p>
+        <p><strong>Não identificados:</strong> somente títulos cujo tipo de pagamento não veio informado ou ainda não foi mapeado.</p>
         <p className="mocap-status-meaning-note">O círculo mostra a participação de cada forma de pagamento no total líquido de Contas a Receber.</p>
       </div></div>
       : <Tooltip id="metric.details"><button type="button" className="mocap-link" disabled={!onNavigate} onClick={() => onNavigate?.('cashflow')}>Ver detalhes <span>→</span></button></Tooltip>}
@@ -526,29 +586,65 @@ function EmptyTable({ title, subtitle, columns, rows = [], emptyMessage = 'Sem d
   return <section className="mocap-panel mocap-table-panel"><div className="mocap-panel-heading"><div><Icon icon="calendar" /><div><h2>{title}</h2><p>{subtitle}</p></div></div></div><div className="mocap-table-scroll"><table><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead><tbody>{rows.length === 0 ? <tr><td colSpan={columns.length}><span>{emptyMessage}</span></td></tr> : rows.map((row, rowIndex) => <tr key={`${rowIndex}-${row[0]}`}>{columns.map((column, columnIndex) => <td key={`${column}-${columnIndex}`}>{row[columnIndex] ?? '—'}</td>)}</tr>)}</tbody></table></div><Tooltip id="metric.details"><button type="button" className="mocap-link" disabled>Ver detalhes <span>→</span></button></Tooltip></section>
 }
 
-const dreMemoryLines = [
-  { code: 'GROSS_REVENUE', label: 'Receita Bruta de Vendas', formula: 'Categoria Bling 12805089610: somar valor_original de Contas a Receber pela competência e abs(valor) de Caixa e Bancos quando tipo = C e tipo_lancamento ≠ 2. Pedido e NF conferem a origem e não são somados de novo.', source: 'Contas a Receber, Caixa e Bancos, catálogo de categorias, pedidos e notas fiscais de saída.', state: 'Aguardando importação, mapeamento e conciliação das fontes.' },
-  { code: 'REVENUE_DEDUCTIONS', label: 'Deduções da Receita', formula: 'Categorias Bling: DAS 14675501032, GNRE 14712313565, ICMS-ST 14662426036, descontos 12805089623, devoluções 12805089622 e outros tributos 14708854913; selecionar por competência.', source: 'Contas a Pagar, Caixa e Bancos, PGDAS e documentos fiscais. DAS deve ser comparado à guia/PGDAS da mesma competência.', state: 'A atribuição de tributos de venda ou compra e a estimativa dependem de validação especializada.' },
-  { code: 'NET_REVENUE', label: 'Receita Líquida', formula: 'Receita Bruta de Vendas + Deduções da Receita (lançadas com seus sinais).', source: 'Linhas calculadas acima.', state: 'Valor indisponível enquanto os operandos não estiverem disponíveis.' },
-  { code: 'COST_OF_GOODS_SOLD', label: 'CPV / CMV', formula: 'Para cada item vendido: quantidade vendida × CMP do produto imediatamente antes da saída; acumular no mês selecionado.', source: 'Vendas e itens, compras, notas de entrada, produção, ficha técnica, estoque e âncoras históricas.', state: 'Valor indisponível até validar cobertura histórica, ficha, estoque e custos.' },
-  { code: 'GROSS_PROFIT', label: 'Lucro Bruto', formula: 'Receita Líquida + CPV / CMV lançado como efeito negativo.', source: 'Linhas calculadas acima.', state: 'Valor indisponível enquanto os operandos não estiverem disponíveis.' },
-  { code: 'SELLING_EXPENSES', label: 'Despesas com Vendas', formula: 'Somar os lançamentos classificados na linha de despesas com vendas, pela competência.', source: 'Contas a Pagar, Caixa e Bancos, categorias e documentos de origem.', state: 'Aguardando importação e conciliação das fontes.' },
-  { code: 'ADMINISTRATIVE_EXPENSES', label: 'Despesas Administrativas', formula: 'Somar os lançamentos classificados na linha administrativa, pela competência.', source: 'Contas a Pagar, Caixa e Bancos, categorias e documentos de origem.', state: 'Aguardando importação e conciliação das fontes.' },
-  { code: 'OTHER_OPERATING_EXPENSES', label: 'Outras Despesas Operacionais', formula: 'Somar despesas operacionais classificadas nesta linha, sem incluir itens financeiros.', source: 'Contas a Pagar, Caixa e Bancos, categorias e documentos de origem.', state: 'Aguardando validação do mapeamento de categorias.' },
-  { code: 'OPERATING_RESULT', label: 'Resultado Operacional', formula: 'Lucro Bruto + Despesas com Vendas + Despesas Administrativas + Outras Despesas Operacionais (valores com sinal).', source: 'Linhas calculadas acima.', state: 'Valor indisponível enquanto os operandos não estiverem disponíveis.' },
-  { code: 'FINANCIAL_RESULT', label: 'Resultado Financeiro', formula: 'Somar juros, tarifas bancárias financeiras e rendimentos classificados conforme sua natureza.', source: 'Contas a Receber, Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando importação e validação da classificação.' },
-  { code: 'OTHER_INCOME_EXPENSES', label: 'Outras Receitas / Despesas', formula: 'Somar eventos identificados e classificados pela natureza contábil.', source: 'Registros financeiros e documentos de origem.', state: 'Aguardando validação do mapeamento de categorias.' },
-  { code: 'RESULT_BEFORE_INCOME_TAX', label: 'Resultado antes dos Tributos sobre o Lucro', formula: 'Resultado Operacional + Resultado Financeiro + Outras Receitas / Despesas (valores com sinal).', source: 'Linhas calculadas acima.', state: 'Valor indisponível enquanto os operandos não estiverem disponíveis.' },
-  { code: 'INCOME_TAXES', label: 'Tributos sobre o Lucro', formula: 'O imposto pago no mês 11 refere-se à competência 10. Se ainda faltar a guia da competência selecionada, estimar usando impostos pagos e a regra de origem validada. A fórmula exata ainda não foi cadastrada.', source: 'Pagamentos e guias com mês pago, competência de origem, PGDAS e documentos da mesma competência.', state: 'Aguardando fórmula do especialista e dados fiscais conciliados.' },
-  { code: 'NET_INCOME', label: 'Lucro / Prejuízo Líquido', formula: 'Resultado antes dos Tributos sobre o Lucro + Tributos sobre o Lucro (com os sinais aprovados).', source: 'Linhas calculadas acima.', state: 'Valor indisponível enquanto tributos e demais operandos estiverem pendentes.' },
+type DREDisplayLine = { code: string; label: string; formula: string; source: string; state: string }
+
+// T06 mirrors the approved managerial waterfall. Codes match
+// internal/financial.CalculateDREReference, not the generic accounting DRE.
+const dreMemoryLines: DREDisplayLine[] = [
+  { code: 'GROSS_REVENUE', label: 'Receita Operacional Bruta', formula: 'Somar receita classificada na competência selecionada, sem duplicar títulos, pedidos e notas fiscais.', source: 'Contas a Receber, Caixa e Bancos e documentos de venda para conferência.', state: 'Aguardando cobertura e conciliação das fontes.' },
+  { code: 'DAS', label: 'DAS', formula: 'O pagamento no mês M+1 pertence à competência anterior. Até constar pago, mostrar a estimativa calculada do manual; ao constar pago, substituir pela fonte real.', source: 'Contas a Pagar, Caixa e Bancos, notas fiscais e PGDAS, conforme a competência.', state: 'Estimativa ou realizado depende de fontes completas e memória registrada.' },
+  { code: 'GNRE', label: 'GNRE', formula: 'Dedução da receita somente quando a origem comprovar que o tributo pertence às vendas.', source: 'Contas a Pagar, Caixa e Bancos e documentos fiscais.', state: 'Aguardando classificação e conciliação da origem.' },
+  { code: 'ICMS_ST', label: 'ICMS-ST', formula: 'Dedução da receita pela competência, conforme categoria aprovada.', source: 'Contas a Pagar, Caixa e Bancos e documentos fiscais.', state: 'Aguardando cobertura e conciliação das fontes.' },
+  { code: 'DESCONTOS_INCONDICIONAL', label: 'Descontos Incondicionais', formula: 'Somar descontos incondicionais da competência selecionada.', source: 'Categorias aprovadas e documentos de venda.', state: 'Aguardando cobertura e conciliação das fontes.' },
+  { code: 'DEVOLUCOES_DE_VENDAS', label: 'Devoluções de Vendas', formula: 'Somar devoluções de vendas da competência selecionada.', source: 'Categorias aprovadas e documentos fiscais de devolução.', state: 'Aguardando cobertura e conciliação das fontes.' },
+  { code: 'OUTROS_TRIBUTOS', label: 'Outros Tributos', formula: 'Somar tributos de venda classificados nesta categoria; tributos de compra não entram automaticamente.', source: 'Contas a Pagar, Caixa e Bancos e documentos fiscais.', state: 'Aguardando validação por origem.' },
+  { code: 'REVENUE_DEDUCTIONS', label: 'Deduções da Receita', formula: 'Somar as deduções acima e subtrair da Receita Operacional Bruta.', source: 'Composição das categorias de dedução.', state: 'Indisponível se alguma fonte necessária estiver incompleta.' },
+  { code: 'NET_REVENUE', label: 'Receita Líquida', formula: 'Receita Operacional Bruta − Deduções da Receita.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'MERCHANDISE_SOLD', label: 'Mercadoria Vendida', formula: 'Por item: quantidade vendida × CMP imediatamente antes da saída.', source: 'Vendas, compras, produção, fichas técnicas, estoque e âncora histórica.', state: 'Indisponível até validar âncora, eventos e custos por produto.' },
+  { code: 'SHIPPING_COST', label: 'Custo de Envios', formula: 'Aplicar o motor de custo de envios do manual por pedido e competência.', source: 'Pedidos, recebimentos, perfil de clientes, caixas e fichas técnicas.', state: 'Aguardando motor e fontes completas.' },
+  { code: 'GROSS_PROFIT', label: 'Lucro Bruto', formula: 'Receita Líquida − Mercadoria Vendida.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'FRETE_PAGO_MAJUCAU', label: 'Frete Pago pela Majucau', formula: 'Subtrair frete da Majucau classificado na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de frete.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'FRETE_PAGO_POR_CLIENTE', label: 'Frete Pago pelo Cliente', formula: 'Seguir o tratamento separado do espelho; não presumir que seja despesa da Majucau.', source: 'Documentos de venda e registros de frete.', state: 'Aguardando conciliação da natureza.' },
+  { code: 'COMISSOES', label: 'Comissões', formula: 'Subtrair comissões classificadas na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de comissão.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'MARKETING', label: 'Marketing', formula: 'Subtrair marketing da competência, conciliando campanha e pagamento quando aplicável.', source: 'Contas a Pagar, Caixa e Bancos e documentos da campanha.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'TAXAS_DE_VENDAS', label: 'Taxas de Vendas', formula: 'Subtrair taxas de vendas classificadas na competência.', source: 'Contas a Receber, adquirentes e Contas a Pagar.', state: 'Aguardando conciliação de taxas e valores líquidos.' },
+  { code: 'OUTRAS_DESP_COMERCIAIS', label: 'Outras Despesas Comerciais', formula: 'Subtrair as categorias comerciais aprovadas na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'VARIABLE_EXPENSES', label: 'Despesas Variáveis', formula: 'Soma das despesas variáveis, subtraída da Receita Líquida, CMV e Custo de Envios.', source: 'Linhas comerciais acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'CONTRIBUTION_MARGIN', label: 'Margem de Contribuição', formula: 'Receita Líquida − Mercadoria Vendida − Custo de Envios − Despesas Variáveis.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'MAO_DE_OBRA_PRODUCAO', label: 'Mão de Obra de Produção', formula: 'Subtrair pela categoria aprovada e conferir se já está incluída no custo do produto.', source: 'Contas a Pagar, folha e fichas técnicas.', state: 'Aguardando conciliação para evitar dupla contagem.' },
+  { code: 'OCUPACAO', label: 'Ocupação', formula: 'Subtrair lançamentos de ocupação classificados na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'MAO_DE_OBRA_ADMINISTRATIVO', label: 'Mão de Obra Administrativa', formula: 'Subtrair lançamentos administrativos classificados na competência.', source: 'Contas a Pagar e folha.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'BENEFICIOS_GERAIS', label: 'Benefícios Gerais', formula: 'Subtrair benefícios classificados na competência.', source: 'Contas a Pagar e folha.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'SERVICOS_PROFISSIONAIS', label: 'Serviços Profissionais', formula: 'Subtrair serviços profissionais classificados na competência.', source: 'Contas a Pagar e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'CONSUMO_E_MANUTENCAO', label: 'Consumo e Manutenção', formula: 'Subtrair consumo e manutenção classificados na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'SOFTWARE', label: 'Software', formula: 'Subtrair despesas de software classificadas na competência.', source: 'Contas a Pagar e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'VIAGENS_E_TRANSPORTE', label: 'Viagens e Transporte', formula: 'Subtrair viagens e transporte classificados na competência.', source: 'Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'PROMOTORIA_DE_VENDAS', label: 'Promotoria de Vendas', formula: 'Subtrair promotoria de vendas classificada na competência.', source: 'Contas a Pagar e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'PRO_LABORE', label: 'Pró-labore', formula: 'Subtrair pró-labore conforme categoria aprovada.', source: 'Contas a Pagar e comprovantes.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'RETIRADA_DE_LUCRO', label: 'Retirada de Lucro', formula: 'No espelho, subtrair como apresentado; uma visão ajustada requer ponte aprovada.', source: 'Contas a Pagar, Caixa e Bancos e aprovação de ajuste.', state: 'Não aplicar ajuste sem aprovação registrada.' },
+  { code: 'OUTRAS_DESPESAS', label: 'Outras Despesas', formula: 'Subtrair despesas aprovadas e classificadas nesta categoria.', source: 'Contas a Pagar, Caixa e Bancos e documentos de origem.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'FIXED_EXPENSES', label: 'Despesas Fixas', formula: 'Soma das despesas fixas subtraída da Margem de Contribuição.', source: 'Linhas fixas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'MANAGERIAL_EBITDA', label: 'EBITDA Gerencial', formula: 'Margem de Contribuição − Despesas Fixas.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'FINANCIAL_INCOME', label: 'Receita Financeira', formula: 'Somar receitas financeiras classificadas na competência.', source: 'Contas a Receber, Caixa e Bancos e documentos de origem.', state: 'Aguardando classificação e conciliação.' },
+  { code: 'FINANCIAL_EXPENSE', label: 'Despesa Financeira', formula: 'Subtrair despesas financeiras; principal de empréstimo não é despesa financeira.', source: 'Contas a Pagar, Caixa e Bancos e contratos/comprovantes.', state: 'Aguardando separação entre principal, juros e encargos.' },
+  { code: 'OTHER_INCOME', label: 'Outras Receitas', formula: 'Somar outras receitas classificadas na competência.', source: 'Contas a Receber, Caixa e Bancos e documentos de origem.', state: 'Aguardando classificação e conciliação.' },
+  { code: 'NET_INCOME', label: 'Lucro Líquido do Espelho', formula: 'EBITDA Gerencial + Receita Financeira − Despesa Financeira + Outras Receitas.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'EQUIPAMENTOS', label: 'Equipamentos', formula: 'Subtrair CAPEX de equipamentos no bloco final do espelho.', source: 'Notas fiscais de entrada e pagamentos de investimento.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'EDIFICIOS_E_CONSTRUCOES', label: 'Edifícios e Construções', formula: 'Subtrair CAPEX classificado nesta categoria.', source: 'Notas fiscais de entrada e pagamentos de investimento.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'MAQUINARIO_PRODUTIVO', label: 'Maquinário Produtivo', formula: 'Subtrair CAPEX classificado nesta categoria.', source: 'Notas fiscais de entrada e pagamentos de investimento.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'TECNOLOGIA', label: 'Tecnologia', formula: 'Subtrair CAPEX classificado nesta categoria.', source: 'Notas fiscais de entrada e pagamentos de investimento.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'MOVEIS_E_UTENSILIOS', label: 'Móveis e Utensílios', formula: 'Subtrair CAPEX classificado nesta categoria.', source: 'Notas fiscais de entrada e pagamentos de investimento.', state: 'Aguardando cobertura e conciliação.' },
+  { code: 'CAPEX', label: 'CAPEX', formula: 'Soma das categorias de CAPEX, subtraída do Lucro Líquido.', source: 'Linhas de investimento acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
+  { code: 'ADJUSTED_NET_INCOME', label: 'Lucro Líquido Ajustado do Espelho', formula: 'Lucro Líquido − CAPEX. Nome do espelho; não representa lucro líquido contábil.', source: 'Linhas calculadas acima.', state: 'Indisponível enquanto os operandos não estiverem disponíveis.' },
 ]
 
-function DREStatementTable({ competence, memory, memoryError, memoryMessage, loading = false, onDetails }: { competence: string; memory?: DRECalculationMemory; memoryError?: string; memoryMessage?: string; loading?: boolean; onDetails: (label: string) => void }) {
+function DREStatementTable({ competence, memory, memoryError, memoryMessage, loading = false, onDetails }: { competence: string; memory?: DRECalculationMemory; memoryError?: string; memoryMessage?: string; loading?: boolean; onDetails: (line: DREDisplayLine) => void }) {
   const persisted = new Map((memory?.lines ?? []).map((line) => [line.code, line]))
+  const displayLines = memory?.lines.length ? memory.lines.map((saved) => ({ definition: dreMemoryLines.find((line) => line.code === saved.code) ?? { code: saved.code, label: saved.label, formula: 'Linha registrada na execução salva.', source: 'Memória da execução selecionada.', state: 'Resultado proveniente da execução salva.' }, saved })) : dreMemoryLines.map((definition) => ({ definition, saved: undefined }))
   return <section className="mocap-panel mocap-table-panel" aria-label="DRE consolidada">
     <div className="mocap-panel-heading"><div><Icon icon="calendar" /><div><h2>DRE CONSOLIDADA</h2><p>{competence} · regras do espelho de referência</p></div></div></div>
     <div className="mocap-table-scroll"><table><thead><tr><th scope="col">Descrição</th><th scope="col">Valor (R$)</th><th scope="col">Memória</th></tr></thead>
-      <tbody>{dreMemoryLines.map((line) => { const saved = persisted.get(line.code); return <tr key={line.code}><th scope="row">{line.label}</th><td>{saved?.available && saved.amount ? formatBRL(saved.amount) : '—'}</td><td><button type="button" className="mocap-link" onClick={() => onDetails(line.label)}>{saved ? 'Ver memória salva' : 'Ver regra e composição'}</button></td></tr> })}</tbody>
+      <tbody>{displayLines.map(({ definition, saved }) => { const current = saved ?? persisted.get(definition.code); return <tr key={definition.code}><th scope="row">{definition.label}</th><td>{current?.available && current.amount ? formatBRL(current.amount) : '—'}</td><td><button type="button" className="mocap-link" onClick={() => onDetails(definition)}>{current ? 'Ver memória salva' : 'Ver regra e composição'}</button></td></tr> })}</tbody>
     </table></div>
     <p className="mocap-table-empty-note">{loading ? `Consultando a execução salva para ${competence}…` : memory ? `Execução salva ${memory.status} · regra ${memory.rule_code} v${memory.rule_version}. A memória abaixo é desta competência.` : memoryError === 'DRE_MEMORY_NOT_FOUND' ? `Nenhuma execução DRE salva para ${competence}. Nenhum valor de outra competência foi reaproveitado.` : `Não foi possível consultar a memória de ${competence}: ${memoryMessage ?? 'serviço indisponível'}`}</p>
   </section>
@@ -558,7 +654,7 @@ function DetailsDialog({ title, columns, rows, note, onClose }: { title: string;
   return <div className="mocap-detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="mocap-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-dialog-title"><header><div><h2 id="detail-dialog-title">{title}</h2><p>{note}</p></div><button type="button" className="mocap-detail-close" aria-label="Fechar detalhes" onClick={onClose}>×</button></header>{rows.length > 0 ? <div className="mocap-detail-table-scroll"><table><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={`${index}-${row[0]}`}>{row.map((cell, column) => <td key={`${index}-${column}`}>{cell || '—'}</td>)}</tr>)}</tbody></table></div> : <div className="mocap-detail-empty">Nenhum lançamento detalhado disponível nesta atualização.</div>}<footer>{rows.length > 0 ? `${rows.length}${rows.length === 10000 ? ' ou mais' : ''} lançamentos exibidos` : 'Sem linhas detalhadas disponíveis'}</footer></section></div>
 }
 
-function DREMemoryDialog({ line, competence, savedLine, error, message, onClose }: { line: (typeof dreMemoryLines)[number]; competence: string; savedLine?: PersistedDRELine; error?: string; message?: string; onClose: () => void }) {
+function DREMemoryDialog({ line, competence, savedLine, error, message, onClose }: { line: DREDisplayLine; competence: string; savedLine?: PersistedDRELine; error?: string; message?: string; onClose: () => void }) {
   const steps = savedLine?.steps ?? []
   const hasExecution = Boolean(savedLine)
   const loading = error === 'LOADING'
@@ -719,8 +815,9 @@ function AlertPanel({ messages, screen, onNavigate, title = 'ALERTAS IMPORTANTES
 export function MockupDashboard({ screen, snapshot, dreMemoryAdapter, onNavigate, onRefresh }: { screen: MockupScreenKey; snapshot?: DashboardSnapshot; dreMemoryAdapter?: DREMemoryAdapter; onNavigate?: (screen: MockupScreenKey) => void; onRefresh?: (screen: MockupScreenKey) => Promise<void> }) {
   const [periodRange, setPeriodRange] = useState({ from: '', through: '' })
   const [receivableDetails, setReceivableDetails] = useState<{ title: string; columns: string[]; rows: string[][]; note: string } | null>(null)
-  const [dreMemoryDetail, setDreMemoryDetail] = useState<(typeof dreMemoryLines)[number] | null>(null)
+  const [dreMemoryDetail, setDreMemoryDetail] = useState<DREDisplayLine | null>(null)
   const [dreMemoryState, setDreMemoryState] = useState<{ competence: string; result: DREMemoryResult } | null>(null)
+  const [dreMemoryReloadToken, setDreMemoryReloadToken] = useState(0)
   const [receivableRange, setReceivableRange] = useState({ from: '', through: '' })
   const [payableRange, setPayableRange] = useState({ from: '', through: '' })
   const [dreCompetence, setDreCompetence] = useState('2026-09')
@@ -732,7 +829,7 @@ export function MockupDashboard({ screen, snapshot, dreMemoryAdapter, onNavigate
       if (current) setDreMemoryState({ competence: dreCompetence, result })
     })
     return () => { current = false }
-  }, [screen, dreCompetence, dreMemoryAdapter])
+  }, [screen, dreCompetence, dreMemoryAdapter, dreMemoryReloadToken])
   const dreMemoryLoading = screen === 'dre' && dreMemoryState?.competence !== dreCompetence
   const dreMemoryResult = dreMemoryState?.competence === dreCompetence ? dreMemoryState.result : null
   const dreMemorySnapshot = dreMemoryResult?.snapshot
@@ -775,40 +872,36 @@ export function MockupDashboard({ screen, snapshot, dreMemoryAdapter, onNavigate
   const selectedPayableThrough = payableRange.through || (defaultReceivableThrough >= selectedPayableFrom ? defaultReceivableThrough : selectedPayableFrom)
   const payableRangeLabel = `${selectedPayableFrom} a ${selectedPayableThrough}`
   const sourceReceivableRows = snapshot?.receivable_rows
-  const selectedReceivableRows = (sourceReceivableRows ?? []).filter((row) => Boolean(row.due_date && row.due_date >= selectedReceivableFrom && row.due_date <= selectedReceivableThrough))
-  const overdueReceivableRows = (sourceReceivableRows ?? []).filter((row) => Boolean(row.due_date && row.due_date < selectedReceivableFrom))
-  const selectedMovementSource = snapshot?.cash_movement_rows
-  const selectedMovementRows = (selectedMovementSource ?? []).filter((row) => row.date >= selectedReceivableFrom && row.date <= selectedReceivableThrough)
+  const activeReceivableRows = (sourceReceivableRows ?? []).filter((row) => ['OPEN', 'PARTIALLY_PAID', 'PROJECTED'].includes(row.status.trim().toUpperCase()))
+  const selectedReceivableRows = activeReceivableRows.filter((row) => Boolean(row.due_date && row.due_date >= selectedReceivableFrom && row.due_date <= selectedReceivableThrough))
+  const overdueReceivableRows = activeReceivableRows.filter((row) => Boolean(row.due_date && row.due_date >= selectedReceivableFrom && row.due_date <= selectedReceivableThrough && row.due_date < currentDate))
+  const selectedReceiptSource = snapshot?.receipt_rows
+  const selectedReceiptRows = (selectedReceiptSource ?? []).filter((row) => row.date >= selectedReceivableFrom && row.date <= selectedReceivableThrough)
   const availableReceivableState = snapshot?.receivables?.state ?? 'UNAVAILABLE'
-  const availableMovementState = snapshot?.receipts_month?.state ?? 'UNAVAILABLE'
+  const availableReceiptState = snapshot?.receivables_received?.state ?? 'UNAVAILABLE'
   const metricForRows = (rows: DashboardReceivableRow[], availableState: DashboardMetric['state']): DashboardMetric =>
     sourceReceivableRows === undefined || availableState === 'UNAVAILABLE'
       ? { state: 'UNAVAILABLE', source_system: 'BLING' }
       : { ...sumReceivableRows(rows, 'net_value'), state: availableState }
   const selectedReceivableMetric = metricForRows(selectedReceivableRows, availableReceivableState)
-  const selectedOverdueMetric = metricForRows(overdueReceivableRows, availableReceivableState)
-  const selectedReceivedMetric: DashboardMetric = selectedMovementSource === undefined || availableMovementState === 'UNAVAILABLE'
+  const selectedOverdueMetric = sumOpenReceivableBalances(overdueReceivableRows, availableReceivableState, sourceReceivableRows !== undefined)
+  const selectedReceivedMetric: DashboardMetric = selectedReceiptSource === undefined || availableReceiptState === 'UNAVAILABLE'
     ? { state: 'UNAVAILABLE', source_system: 'BLING' }
-    : { ...sumCashMovementRows(selectedMovementRows), state: availableMovementState }
+    : { ...sumCashMovementRows(selectedReceiptRows.map((row) => ({ date: row.date, value: row.value }))), state: availableReceiptState, source_system: 'BLING CONTAS A RECEBER' }
   const selectedMethodMetrics: DashboardReceivablesByMethod = (() => {
-    const classify = (row: DashboardReceivableRow): keyof DashboardReceivablesByMethod => {
-      const method = (row.payment_method ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      if (method.includes('pix')) return 'pix'
-      if (method.includes('boleto')) return 'boleto'
-      if (method.includes('cart') || method.includes('credit') || method.includes('debit')) return 'card'
-      return 'unclassified'
-    }
-    return (['pix', 'boleto', 'card', 'unclassified'] as const).reduce((totals, key) => {
-      const rows = selectedReceivableRows.filter((row) => classify(row) === key)
+    return (['pix', 'boleto', 'card', 'bank_deposit', 'digital_wallet', 'unclassified'] as const).reduce((totals, key) => {
+      const rows = selectedReceivableRows.filter((row) => receivableMethodGroup(row) === key)
       totals[key] = sourceReceivableRows === undefined || availableReceivableState === 'UNAVAILABLE'
         ? { state: 'UNAVAILABLE', source_system: 'BLING' }
         : { ...sumReceivableRows(rows, 'net_value'), state: availableReceivableState }
       return totals
     }, {} as DashboardReceivablesByMethod)
   })()
-  const activePayableRows = (snapshot?.payable_rows ?? []).filter((row) => !['5', 'CANCELLED', 'CANCELED', 'REFUNDED', 'REVERSED', 'ESTORNADO'].includes(row.status.trim().toUpperCase()))
+  // The Bling API stores payable situations as numeric strings: 1 = open and
+  // 3 = partially paid. Other situations must never inflate open/overdue cards.
+  const activePayableRows = (snapshot?.payable_rows ?? []).filter((row) => ['1', '3', 'OPEN', 'PARTIALLY_PAID'].includes(row.status.trim().toUpperCase()))
   const selectedPayableRows = activePayableRows.filter((row) => Boolean(row.due_date && row.due_date >= selectedPayableFrom && row.due_date <= selectedPayableThrough))
-  const overduePayableRows = activePayableRows.filter((row) => Boolean(row.due_date && row.due_date < selectedPayableFrom))
+  const overduePayableRows = activePayableRows.filter((row) => Boolean(row.due_date && row.due_date >= selectedPayableFrom && row.due_date <= selectedPayableThrough && row.due_date < currentDate))
   const payableState = snapshot?.payables?.state ?? 'UNAVAILABLE'
   const payableMetric = (rows: DashboardPayableRow[]): DashboardMetric => snapshot?.payable_rows === undefined || payableState === 'UNAVAILABLE'
     ? { state: 'UNAVAILABLE', source_system: 'BLING' }
@@ -817,56 +910,57 @@ export function MockupDashboard({ screen, snapshot, dreMemoryAdapter, onNavigate
   const overduePayableMetric = payableMetric(overduePayableRows)
   const cards = config.cards.map((card) => {
     const mapped = withSnapshot(screen, card, snapshot)
-    if (screen === 'dre') return { ...mapped, supporting: `Competência: ${dreCompetenceLabel}` }
+    if (screen === 'dre') return withDREMemory(mapped, dreMemorySnapshot, dreCompetenceLabel)
     if (screen === 'payables') {
       if (card.label === 'TOTAL A PAGAR NA DATA') return { ...mapped, value: selectedPayableMetric.state === 'UNAVAILABLE' ? undefined : selectedPayableMetric.value, supporting: `Vencimentos de ${payableRangeLabel}` }
       if (card.label === 'VENCE NA DATA') return { ...mapped, value: undefined, displayValue: payableState === 'UNAVAILABLE' || snapshot?.payable_rows === undefined ? '—' : `${selectedPayableRows.length} ${selectedPayableRows.length === 1 ? 'conta' : 'contas'}`, supporting: `Vencimentos de ${payableRangeLabel}` }
-      if (card.label === 'EM ATRASO NA DATA') return { ...mapped, value: overduePayableMetric.state === 'UNAVAILABLE' ? undefined : overduePayableMetric.value, supporting: `Vencidos antes de ${selectedPayableFrom}` }
+      if (card.label === 'EM ATRASO NA DATA') return { ...mapped, value: overduePayableMetric.state === 'UNAVAILABLE' ? undefined : overduePayableMetric.value, supporting: `Vencidos de ${payableRangeLabel}, até ${currentDate}` }
       return mapped
     }
     if (screen !== 'receivables') return mapped
     const metric = card.label === 'TOTAL A RECEBER' ? selectedReceivableMetric : card.label === 'EM ATRASO' ? selectedOverdueMetric : card.label === 'TOTAL RECEBIDO' ? selectedReceivedMetric : undefined
-    return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, supporting: card.label === 'TOTAL RECEBIDO' ? `Entradas conciliadas de ${receivableRangeLabel}` : `Valor líquido de ${receivableRangeLabel}` } : mapped
+    return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, supporting: card.label === 'TOTAL RECEBIDO' ? (metric.state === 'UNAVAILABLE' ? 'Recebimento não confirmado pela API · Itaú' : `Recebido líquido do Itaú de ${receivableRangeLabel}`) : card.label === 'EM ATRASO' ? `Vencidos de ${receivableRangeLabel}, até ${currentDate}` : `Valor líquido de ${receivableRangeLabel}` } : mapped
   })
   const lowerCards = config.lower
     .filter((card) => screen !== 'dre' || card.label !== 'UNMAPPED')
     .map((card) => {
       const mapped = withSnapshot(screen, card, snapshot)
       if (screen !== 'receivables') return mapped
-      const method = card.label === 'PIX' ? 'pix' : card.label === 'BOLETOS' ? 'boleto' : card.label === 'CARTÃO' ? 'card' : undefined
+      const method = card.label === 'PIX' ? 'pix' : card.label === 'BOLETOS' ? 'boleto' : card.label === 'CARTÃO' ? 'card' : card.label === 'DEPÓSITO BANCÁRIO' ? 'bank_deposit' : card.label === 'CARTEIRA DIGITAL / TRANSFERÊNCIA' ? 'digital_wallet' : card.label === 'NÃO IDENTIFICADOS' ? 'unclassified' : undefined
       const metric = method ? selectedMethodMetrics[method] : undefined
-      return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, supporting: `Valor líquido de ${receivableRangeLabel}` } : mapped
+      const supporting = card.label === 'DEPÓSITO BANCÁRIO' ? `Tipo 16 na origem • ${receivableRangeLabel}` : card.label === 'CARTEIRA DIGITAL / TRANSFERÊNCIA' ? `Tipo 18 na origem • ${receivableRangeLabel}` : card.label === 'NÃO IDENTIFICADOS' ? `Revise as formas da origem • ${receivableRangeLabel}` : `Valor líquido de ${receivableRangeLabel}`
+      return metric ? { ...mapped, value: metric.state === 'UNAVAILABLE' ? undefined : metric.value, supporting } : mapped
     })
   const receivableRows = selectedReceivableRows.map(receivableTableRow)
   const payableRows = screen === 'payables' ? selectedPayableRows.map(payableTableRow) : []
   const tableRows = screen === 'receivables' ? receivableRows : screen === 'payables' ? payableRows : []
   const showReceivableDetails = (label: string) => {
-    if (label === 'TOTAL A RECEBER') setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: receivableRows, note: `Títulos com vencimento de ${selectedReceivableFrom} a ${selectedReceivableThrough}. O total usa o valor líquido.` })
-    else if (label === 'TOTAL RECEBIDO') setReceivableDetails({ title: label, columns: ['Data', 'Conta', 'Origem', 'Valor'], rows: selectedMovementRows.map(cashMovementTableRow), note: `Entradas conciliadas de ${selectedReceivableFrom} a ${selectedReceivableThrough}. Esta lista contém os mesmos movimentos usados no valor do card.` })
-    else if (label === 'EM ATRASO') setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: overdueReceivableRows.map(receivableTableRow), note: `Títulos com vencimento anterior a ${selectedReceivableFrom}. O total usa o valor líquido.` })
-    else if (['PIX', 'BOLETOS', 'CARTÃO'].includes(label)) {
-      const matches = (method: string) => {
-        const normalized = method.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-        if (label === 'PIX') return normalized.includes('pix')
-        if (label === 'BOLETOS') return normalized.includes('boleto')
-        return normalized.includes('cart') || normalized.includes('credit') || normalized.includes('debit')
-      }
-      const matchedRows = selectedReceivableRows.filter((row) => Boolean(row.payment_method && matches(row.payment_method))).map(receivableTableRow)
-      setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: matchedRows, note: `Títulos com vencimento de ${selectedReceivableFrom} a ${selectedReceivableThrough}, identificados pela forma de pagamento informada na origem. ${matchedRows.length} correspondências.` })
+    if (label === 'TOTAL A RECEBER') setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Forma de recebimento', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: receivableRows, note: `Títulos com vencimento de ${selectedReceivableFrom} a ${selectedReceivableThrough}. O total usa o valor líquido.` })
+    else if (label === 'TOTAL RECEBIDO') setReceivableDetails({ title: label, columns: ['Data de liquidação', 'Cliente', 'Documento', 'Forma de recebimento', 'Recebido líquido'], rows: selectedReceiptRows.map(receiptTableRow), note: availableReceiptState === 'UNAVAILABLE' ? 'Origem: relatório Contas a Receber → Recebidas, com a conta Itaú selecionada. A API ainda não confirmou os dados; o valor não é substituído por saldo bancário, vencimento ou valor bruto.' : `Recebimentos líquidos do relatório Contas a Receber → Recebidas, conta Itaú, liquidados de ${selectedReceivableFrom} a ${selectedReceivableThrough}. Esta lista contém os mesmos títulos usados no valor do card.` })
+    else if (label === 'EM ATRASO') setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Forma de recebimento', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Saldo restante', 'Status'], rows: overdueReceivableRows.map(overdueReceivableTableRow), note: `Títulos com vencimento de ${selectedReceivableFrom} a ${selectedReceivableThrough}, vencidos até ${currentDate}. O total usa o saldo restante informado pelo Bling.` })
+    else if (['PIX', 'BOLETOS', 'CARTÃO', 'DEPÓSITO BANCÁRIO', 'CARTEIRA DIGITAL / TRANSFERÊNCIA', 'NÃO IDENTIFICADOS'].includes(label)) {
+      const group = label === 'PIX' ? 'pix' : label === 'BOLETOS' ? 'boleto' : label === 'CARTÃO' ? 'card' : label === 'DEPÓSITO BANCÁRIO' ? 'bank_deposit' : label === 'CARTEIRA DIGITAL / TRANSFERÊNCIA' ? 'digital_wallet' : 'unclassified'
+      const matchedRows = selectedReceivableRows.filter((row) => receivableMethodGroup(row) === group).map(receivableTableRow)
+      const sourceType = group === 'bank_deposit' ? 'tipo 16 (depósito bancário)' : group === 'digital_wallet' ? 'tipo 18 (transferência bancária/carteira digital)' : group === 'card' ? 'tipos 3/4 e detalhe de cartão' : group === 'pix' ? 'tipos 17/20 e descrição da forma' : group === 'boleto' ? 'tipo 15' : 'tipo da forma ausente ou fora dos grupos mapeados'
+      setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Forma de recebimento', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: matchedRows, note: `${sourceType}. O nome exibido é o que veio do Bling. ${matchedRows.length} títulos neste período.` })
     }
     else setReceivableDetails({ title: label, columns: ['Cliente', 'Origem', 'Vencimento', 'Valor bruto', 'Valor líquido', 'Status'], rows: [], note: `O resumo ainda não fornece lançamentos detalhados para o indicador ${label}.` })
   }
   const showPayableDetails = (label: string) => {
     if (label === 'TOTAL A PAGAR NA DATA' || label === 'VENCE NA DATA') setReceivableDetails({ title: label, columns: ['Fornecedor', 'Documento', 'Vencimento', 'Valor', 'Categoria', 'Status'], rows: payableRows, note: `Contas a pagar com vencimento de ${selectedPayableFrom} a ${selectedPayableThrough}. O total do período é ${formatBRL(selectedPayableMetric.value ?? '0.00')}.` })
-    else if (label === 'EM ATRASO NA DATA') setReceivableDetails({ title: label, columns: ['Fornecedor', 'Documento', 'Vencimento', 'Valor', 'Categoria', 'Status'], rows: overduePayableRows.map(payableTableRow), note: `Contas vencidas antes de ${selectedPayableFrom}. O saldo em atraso é ${formatBRL(overduePayableMetric.value ?? '0.00')}.` })
+    else if (label === 'EM ATRASO NA DATA') setReceivableDetails({ title: label, columns: ['Fornecedor', 'Documento', 'Vencimento', 'Valor', 'Categoria', 'Status'], rows: overduePayableRows.map(payableTableRow), note: `Contas em aberto ou parcialmente pagas, com vencimento de ${selectedPayableFrom} a ${selectedPayableThrough} e vencidas até ${currentDate}. O saldo em atraso é ${formatBRL(overduePayableMetric.value ?? '0.00')}.` })
   }
-  const showDREMemory = (label: string) => {
-    const line = dreMemoryLines.find((item) => item.label === label)
-    if (!line) return
-    setDreMemoryDetail(line)
+  const showDREMemory = (line: DREDisplayLine) => setDreMemoryDetail(line)
+  const refreshScreen = async () => {
+    if (!onRefresh) return
+    try {
+      await onRefresh(screen)
+    } finally {
+      if (screen === 'dre') setDreMemoryReloadToken((current) => current + 1)
+    }
   }
   const middleLeft = screen === 'receivables' || screen === 'payables' ? null : screen === 'cashflow' ? <div className="mocap-cashflow-visuals"><CashFlowWeeklyTable periods={selectedPeriods} /><EmptyChart title="GRÁFICO DO FLUXO DE CAIXA" cashFlow={cashFlowView} rangeLabel={`${selectedFrom} a ${selectedThrough}`} /></div> : screen === 'dre' ? <DREStatementTable competence={dreCompetenceLabel} memory={dreMemorySnapshot} memoryError={dreMemoryError} memoryMessage={dreMemoryResult?.message} loading={dreMemoryLoading} onDetails={showDREMemory} /> : config.layout === 'market' ? <EmptyMarketPanel title={config.middleTitle} subtitle={config.middleSubtitle} /> : config.layout === 'calculation' ? <EmptyCalculationPanel title={config.middleTitle} subtitle={config.middleSubtitle} /> : config.table ? <EmptyTable title={config.middleTitle} subtitle={config.middleSubtitle} columns={config.table} rows={config.tableRows ?? tableRows} emptyMessage={config.tableEmptyMessage} /> : config.chart ? <EmptyChart title={config.middleTitle} cashFlow={cashFlowView} /> : <EmptyRightPanel title={config.middleTitle} subtitle={config.middleSubtitle} />
   const middleRight = config.layout === 'market' ? <EmptyRiskPanel title={config.rightTitle} subtitle={config.rightSubtitle} /> : config.layout === 'critical' ? <EmptyCriticalPanel title={config.rightTitle} subtitle={config.rightSubtitle} cashFlow={cashFlowView} /> : config.layout === 'calculation' ? <EmptyRulesPanel title={config.rightTitle} subtitle={config.rightSubtitle} /> : config.layout === 'forecast' ? <EmptyMetadataPanel title={config.rightTitle} subtitle={config.rightSubtitle} /> : <EmptyDistribution title={config.rightTitle} subtitle={config.rightSubtitle} emptyMessage={config.distributionEmptyMessage} items={config.distributionItems} receivablesByMethod={screen === 'executive' || screen === 'receivables' ? selectedMethodMetrics : undefined} receivablesTotal={screen === 'executive' || screen === 'receivables' ? selectedReceivableMetric : undefined} />
-  const lower = screen === 'cashflow' || screen === 'payables' ? null : screen === 'dre' ? <section className="mocap-lower-cards mocap-dre-lower-cards" aria-label="Indicadores e composição da DRE">{lowerCards.map((card) => <MocapCard key={card.label} card={card} />)}<DreDerivedIndicators /><CapexIndicators snapshot={snapshot} /></section> : config.layout === 'market' ? <><EmptyPurchaseTable columns={config.table ?? []} /><section className="mocap-market-lower"><EmptyChart title="NECESSIDADE DE COMPRA (TONELADAS)" /><EmptyDistribution title="ORIGEM DA NECESSIDADE" subtitle="Produção e estoque" /><AlertPanel messages={config.alerts} screen={screen} onNavigate={onNavigate} /></section></> : config.layout === 'forecast' ? <><EmptyImpactTable title="ITENS DE MAIOR IMPACTO" subtitle="SKUs com maior desvio entre forecast e realizado" columns={config.table ?? []} /><section className="mocap-lower-cards">{lowerCards.map((card) => <MocapCard key={card.label} card={card} />)}</section></> : <section className="mocap-lower-cards">{lowerCards.map((card) => <MocapCard key={card.label} card={card} detailScreen={screen === 'executive' ? executiveCardTarget(card.label) : undefined} onNavigate={screen === 'executive' ? onNavigate : undefined} onDetails={screen === 'receivables' ? () => showReceivableDetails(card.label) : undefined} />)}</section>
-   return <div className={`mocap-page${screen === 'cashflow' ? ' mocap-page-cashflow' : ''}`}><MocapHeader config={config} snapshot={snapshot} onRefresh={onRefresh ? () => onRefresh(screen) : undefined} />{screen === 'receivables' && <ReferenceDateControl from={selectedReceivableFrom} through={selectedReceivableThrough} onFromChange={(value) => setReceivableRange((current) => rangeAfterStartChange(current, value, defaultReceivableThrough))} onThroughChange={(value) => setReceivableRange((current) => rangeAfterThroughChange(current, value, defaultReceivableFrom))} />}{screen === 'payables' && <ReferenceDateControl kind="payable" from={selectedPayableFrom} through={selectedPayableThrough} onFromChange={(value) => setPayableRange((current) => rangeAfterStartChange(current, value, defaultReceivableThrough))} onThroughChange={(value) => setPayableRange((current) => rangeAfterThroughChange(current, value, defaultReceivableFrom))} />}{screen === 'dre' && <DRECompetenceControl value={dreCompetence} onChange={setDreCompetence} />}<section className={`mocap-top-cards${screen === 'receivables' ? ' mocap-receivables-top-cards' : ''}`}>{cards.map((card) => <MocapCard key={card.label} card={card} hideAction={config.hideCardActions || (screen === 'cashflow' && ['SALDO ATUAL', 'ENTRADAS', 'SAÍDAS'].includes(card.label))} detailScreen={screen === 'executive' ? executiveCardTarget(card.label) : undefined} onNavigate={screen === 'executive' ? onNavigate : undefined} onDetails={screen === 'receivables' ? () => showReceivableDetails(card.label) : screen === 'payables' ? () => showPayableDetails(card.label) : undefined} />)}</section>{screen === 'cashflow' && <CashFlowDateControls from={selectedFrom} through={selectedThrough} min={minDate} max={maxDate} onFromChange={(value) => setPeriodRange((current) => { const through = current.through || maxDate; return { from: value, through: through >= value ? through : value } })} onThroughChange={(value) => setPeriodRange((current) => { const from = current.from || minDate; return { from: from <= value ? from : value, through: value } })} />}{screen !== 'payables' && <section className={`mocap-middle ${screen === 'receivables' ? 'mocap-receivables-middle' : ''} ${config.layout ? `layout-${config.layout}` : ''}`}>{screen === 'executive' && config.chart ? <EmptyChart title={config.middleTitle} cashFlow={cashFlowView} /> : middleLeft}{screen === 'executive' && !config.layout ? <EmptyDistribution title={config.rightTitle} subtitle={config.rightSubtitle} receivablesByMethod={selectedMethodMetrics} receivablesTotal={selectedReceivableMetric} /> : middleRight}</section>}{lower}{config.layout !== 'market' && config.alerts.length > 0 && <AlertPanel messages={config.alerts} screen={screen} onNavigate={onNavigate} title={config.alertsTitle} subtitles={config.alertSubtitles} hideActions={config.hideCardActions} />}{receivableDetails && <DetailsDialog {...receivableDetails} onClose={() => setReceivableDetails(null)} />}{dreMemoryDetail && <DREMemoryDialog line={dreMemoryDetail} competence={dreCompetenceLabel} savedLine={dreMemorySnapshot?.lines.find((item) => item.code === dreMemoryDetail.code)} error={dreMemoryLoading ? 'LOADING' : dreMemoryError} message={dreMemoryResult?.message} onClose={() => setDreMemoryDetail(null)} />}</div>
+  const lower = screen === 'cashflow' || screen === 'payables' ? null : screen === 'dre' ? <section className="mocap-lower-cards mocap-dre-lower-cards" aria-label="Indicadores e composição da DRE">{lowerCards.filter((card) => card.label !== 'UNMAPPED').map((card) => <MocapCard key={card.label} card={card} />)}<DreDerivedIndicators /><CapexIndicators snapshot={snapshot} /></section> : config.layout === 'market' ? <><EmptyPurchaseTable columns={config.table ?? []} /><section className="mocap-market-lower"><EmptyChart title="NECESSIDADE DE COMPRA (TONELADAS)" /><EmptyDistribution title="ORIGEM DA NECESSIDADE" subtitle="Produção e estoque" /><AlertPanel messages={config.alerts} screen={screen} onNavigate={onNavigate} /></section></> : config.layout === 'forecast' ? <><EmptyImpactTable title="ITENS DE MAIOR IMPACTO" subtitle="SKUs com maior desvio entre forecast e realizado" columns={config.table ?? []} /><section className="mocap-lower-cards">{lowerCards.map((card) => <MocapCard key={card.label} card={card} />)}</section></> : <section className="mocap-lower-cards">{lowerCards.map((card) => <MocapCard key={card.label} card={card} detailScreen={screen === 'executive' ? executiveCardTarget(card.label) : undefined} onNavigate={screen === 'executive' ? onNavigate : undefined} onDetails={screen === 'receivables' ? () => showReceivableDetails(card.label) : undefined} />)}</section>
+   return <div className={`mocap-page${screen === 'cashflow' ? ' mocap-page-cashflow' : ''}`}><MocapHeader config={config} snapshot={snapshot} onRefresh={onRefresh ? refreshScreen : undefined} />{screen === 'receivables' && <ReferenceDateControl from={selectedReceivableFrom} through={selectedReceivableThrough} onFromChange={(value) => setReceivableRange((current) => rangeAfterStartChange(current, value, defaultReceivableThrough))} onThroughChange={(value) => setReceivableRange((current) => rangeAfterThroughChange(current, value, defaultReceivableFrom))} />}{screen === 'payables' && <ReferenceDateControl kind="payable" from={selectedPayableFrom} through={selectedPayableThrough} onFromChange={(value) => setPayableRange((current) => rangeAfterStartChange(current, value, defaultReceivableThrough))} onThroughChange={(value) => setPayableRange((current) => rangeAfterThroughChange(current, value, defaultReceivableFrom))} />}{screen === 'dre' && <DRECompetenceControl value={dreCompetence} onChange={setDreCompetence} />}<section className={`mocap-top-cards${screen === 'receivables' ? ' mocap-receivables-top-cards' : ''}`}>{cards.map((card) => <MocapCard key={card.label} card={card} hideAction={config.hideCardActions || (screen === 'cashflow' && ['SALDO ATUAL', 'ENTRADAS', 'SAÍDAS'].includes(card.label))} detailScreen={screen === 'executive' ? executiveCardTarget(card.label) : undefined} onNavigate={screen === 'executive' ? onNavigate : undefined} onDetails={screen === 'receivables' ? () => showReceivableDetails(card.label) : screen === 'payables' ? () => showPayableDetails(card.label) : undefined} />)}</section>{screen === 'cashflow' && <CashFlowDateControls from={selectedFrom} through={selectedThrough} min={minDate} max={maxDate} onFromChange={(value) => setPeriodRange((current) => { const through = current.through || maxDate; return { from: value, through: through >= value ? through : value } })} onThroughChange={(value) => setPeriodRange((current) => { const from = current.from || minDate; return { from: from <= value ? from : value, through: value } })} />}{screen !== 'payables' && <section className={`mocap-middle ${screen === 'receivables' ? 'mocap-receivables-middle' : ''} ${config.layout ? `layout-${config.layout}` : ''}`}>{screen === 'executive' && config.chart ? <EmptyChart title={config.middleTitle} cashFlow={cashFlowView} /> : middleLeft}{screen === 'executive' && !config.layout ? <EmptyDistribution title={config.rightTitle} subtitle={config.rightSubtitle} receivablesByMethod={selectedMethodMetrics} receivablesTotal={selectedReceivableMetric} /> : middleRight}</section>}{lower}{config.layout !== 'market' && config.alerts.length > 0 && <AlertPanel messages={config.alerts} screen={screen} onNavigate={onNavigate} title={config.alertsTitle} subtitles={config.alertSubtitles} hideActions={config.hideCardActions} />}{receivableDetails && <DetailsDialog {...receivableDetails} onClose={() => setReceivableDetails(null)} />}{dreMemoryDetail && <DREMemoryDialog line={dreMemoryDetail} competence={dreCompetenceLabel} savedLine={dreMemorySnapshot?.lines.find((item) => item.code === dreMemoryDetail.code)} error={dreMemoryLoading ? 'LOADING' : dreMemoryError} message={dreMemoryResult?.message} onClose={() => setDreMemoryDetail(null)} />}</div>
 }

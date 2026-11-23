@@ -83,6 +83,8 @@ func TestGetDashboardSnapshotRejectsNonStreamingClient(t *testing.T) {
 
 func TestWailsDashboardSnapshotPreserves30DayFlowMetrics(t *testing.T) {
 	input := application.DashboardSnapshot{
+		ReceivablesReceived:      application.DashboardMetric{Value: "125.45", Count: 1, State: "CONFIRMED", SourceSystem: "BLING CONTAS A RECEBER"},
+		ReceiptRows:              []application.DashboardReceiptRow{{Date: "2026-11-12", Customer: "Cliente", Document: "NF-1", Method: "PIX", Value: "125.45"}},
 		ReceivablesDueNext30Days: application.DashboardMetric{Value: "123.45", State: "PARTIAL"},
 		PayablesDueNext30Days:    application.DashboardMetric{Value: "-67.89", State: "PARTIAL"},
 		ReceivablesByMethod: &application.DashboardReceivablesByMethod{
@@ -108,6 +110,9 @@ func TestWailsDashboardSnapshotPreserves30DayFlowMetrics(t *testing.T) {
 		},
 	}
 	got := wailsDashboardSnapshot(input)
+	if got.ReceivablesReceived != input.ReceivablesReceived || len(got.ReceiptRows) != 1 || got.ReceiptRows[0] != input.ReceiptRows[0] {
+		t.Fatalf("received Contas a Receber data was lost in Wails mapping: got metric=%+v rows=%+v", got.ReceivablesReceived, got.ReceiptRows)
+	}
 	if got.ReceivablesDueNext30Days.Value != input.ReceivablesDueNext30Days.Value || got.ReceivablesDueNext30Days.State != input.ReceivablesDueNext30Days.State {
 		t.Fatalf("receivables due in 30 days were lost in Wails mapping: got %+v", got.ReceivablesDueNext30Days)
 	}

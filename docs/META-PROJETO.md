@@ -1,17 +1,68 @@
 # Meta do Majucau
 
+## Ordem e situação da T06 → T03 — 22/11/2026
+
+A responsável determinou concluir a DRE antes de voltar ao card **TOTAL RECEBIDO**
+da T03 e confirmou que não há títulos pagos parcialmente. A execução completa
+mais recente no worker terminou parcialmente: 10.363 títulos de Contas a Pagar
+foram lidos, mas 76 permanecem sem categoria (`BLING_CATEGORY_INCOMPLETE`); o
+recurso Contas contábeis foi recusado por falta de escopo (`BLING_API_SCOPE_INSUFFICIENT`).
+A nova extração de Contas a Receber não aconteceu porque a atualização manual
+reutilizou uma correlação e pulou a fonte já publicada. O código foi corrigido
+para cada atualização manual gerar uma correlação nova e a retomada agendada
+ignorar tentativas antigas quando já começou uma atualização integral mais
+recente. `go build ./...` passou; o worker e a janela do protótipo ainda não
+foram reconstruídos/reabertos com essa versão.
+
+A T06 não tem snapshot calculado com dados reais. O CMV/CMP ainda depende da
+posição e custo por SKU em 09/01/2026 e da reconciliação do estoque; categorias
+e cobertura dos relatórios também precisam fechar antes de calcular. O card de
+recebidos da T03 ainda não tem valor homologado. **Atualização de implementação
+em 22/11/2026:** o normalizador foi alterado para buscar pela API os borderôs
+dos títulos recebidos e gravar o líquido no ledger `receipts`; o dashboard pode
+selecionar essa origem. Isso ainda não está homologado: só há testes unitários
+com payload sintético, falta comparar com o relatório de 01/11–18/11, e a
+integração PostgreSQL não pôde ser executada neste checkout. O protótipo também
+precisa ser reconstruído e aberto depois de publicar o código. Não tratar os
+zeros por falta de carga como totais verdadeiros, nem encerrar T06. Evidência detalhada:
+[`DRE-SOURCE-READINESS-2026-11-22.md`](evidence/DRE-SOURCE-READINESS-2026-11-22.md).
+
+Atualização de implementação em 22/11: a memória do pacote agora tem um método
+específico para persistir o waterfall do manual (`ExecuteReference`), evitando
+gravar por esse caminho a DRE contábil genérica. A compilação e os testes focados
+Go passaram; a integração PostgreSQL foi ignorada por falta de
+`MAJUCAU_TEST_DATABASE_URL`. O método ainda não está chamado pelo worker e não
+substitui o importador de fatos, a gravação de origem/contribuições ou a
+execução DRE real. A janela em execução continua sem essa versão até rebuild e
+reabertura controlada.
+
 ### T03 — Contas a Receber: detalhes ligados aos cards — 15/11/2026
+
+**Regra revisada em 21/11/2026:** o card “TOTAL RECEBIDO” da T03 usa somente
+recebimentos efetivos de Contas a Receber, pela data de liquidação e pelo valor
+líquido “Recebido” do relatório. De/Até filtra o card e o detalhe, que precisam
+somar e listar as mesmas linhas. Caixa e Bancos continua sendo a origem do saldo,
+nunca do card recebido. O código da tela agora lê `receipts`, abastecida pelo
+importador do relatório de recebimentos do Bling, e não `cash_movement_rows`.
+Auditoria local anterior encontrou 15.087 títulos `PAID`, mas nenhuma linha em
+`receipts`; status pago, valor bruto e vencimento não bastam para reconstruir a
+data nem o líquido. Portanto, a tela fica sem valor confirmado quando não há
+importação normalizada do relatório. A ligação visual e o cálculo sobre o
+relatório estão implementados; a carga automática de recebimentos por API e a
+conferência contra um relatório real continuam pendentes antes da homologação.
 
 Por solicitação da responsável, a T03 foi iniciada antes da homologação final da
 T02. A tabela de recebíveis saiu da página principal e é aberta pelo card
 “TOTAL A RECEBER”; o card “EM ATRASO” abre a mesma lista filtrada pela data-base.
-“TOTAL RECEBIDO” substitui a conciliação e lista os movimentos conciliados de
-Caixa e Bancos que compõem o total do mês, com a mesma carga e os mesmos critérios.
-Uma auditoria corrigiu a confusão entre os dois campos do Bling: `situacao=R`
-significa lançamento ativo; a conciliação vem da lista oficial de IDs filtrada
-por `situacaoConciliacao=1`. O total e os detalhes agora usam essa lista e a
-situação do lançamento não é confundida com conciliação. As tabelas do snapshot
-agora suportam até 200 linhas.
+“TOTAL RECEBIDO” substituiu a conciliação; a regra antiga usava os movimentos
+conciliados de Caixa e Bancos para compor o total mensal, com os mesmos critérios
+do detalhe. Essa regra foi posteriormente revisada em 21/11/2026 e não vale mais;
+veja a decisão registrada acima.
+Uma implementação anterior usava a lista de IDs conciliados de Caixa e Bancos
+no card “TOTAL RECEBIDO”; essa regra foi revogada em 21/11/2026. A lista de
+recebimentos já não deve ser derivada dessa conciliação. Para detalhes da
+auditoria e do estado atual, consulte
+[`evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md`](evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md).
 
 O gráfico foi definido para mostrar a distribuição do valor líquido por forma
 de recebimento: PIX, boleto, cartão e não identificados. O backend calcula os
@@ -21,9 +72,13 @@ neutro quando a origem não fornece dados atuais. Ambíguos e Chargebacks foram
 removidos da tela conforme a solicitação; permanecem apenas as categorias
 financeiras usadas no gráfico e nos cards de forma de recebimento.
 
-O total recebido é mensal e aparece uma única vez; “CONCILIAÇÃO” foi substituído.
-A validação visual final do protótipo fica para aprovação da responsável. A
-implementação e os limites estão registrados em
+“TOTAL RECEBIDO” deve acompanhar o período De/Até escolhido na T03 e somar o
+líquido recebido pela data de liquidação; o detalhe deve listar as mesmas linhas.
+O código consulta `receipts`, porém a carga API ainda não preenche essa tabela,
+e a última tentativa de sincronização foi bloqueada por falta de escopo. Assim,
+o valor continua sem aparecer e a funcionalidade não está concluída nem aprovada.
+Não trocar por total bruto, saldo bancário ou conciliação. O histórico e os
+próximos passos estão registrados em
 [`evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md`](evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md).
 
 ### Correção de renovação OAuth em detalhes de Contas a Pagar — 09/11/2026
@@ -1245,6 +1300,27 @@ mesmo período/filtros. O gráfico já foi conferido e aprovado; a homologação
 restante) e o backlog geral em 12,3% (87,7% restante). Evidência:
 [`T02-LAST-ITAU-BALANCE-API-2026-11-08.md`](./evidence/T02-LAST-ITAU-BALANCE-API-2026-11-08.md).
 
+### Correção da regra e auditoria do saldo diário — 21/11/2026
+
+Gisele esclareceu que o card não deve somar movimentos para obter o saldo:
+deve consultar o saldo do dia conciliado mais recente já registrado. A leitura
+do card foi alterada para selecionar somente o checkpoint mais recente até a
+data escolhida; a soma de movimentos foi removida e o teste de integração
+confirma que novos movimentos não alteram o valor do card. A projeção semanal
+continua usando sua fórmula aprovada de saldo inicial + receitas líquidas −
+despesas.
+
+A base local consultada ainda contém apenas o checkpoint de 06/11/2026. O saldo
+inicial mostrado na captura recente não corresponde a esse registro e sua
+origem não foi identificada; portanto, não é um saldo conciliado confirmado.
+Na especificação OpenAPI oficial, `GET /caixas` lista lançamentos sem saldo
+diário; o campo `saldo` de `GET /caixas/{idCaixa}` é apenas o indicador de ajuste
+`S`/`N`. A rotina ainda não extrai o saldo final do relatório Caixa e Bancos.
+Próximo passo: implementar a captura/importação do saldo diário do relatório,
+armazenar cada data/conta com sua origem e fazer a T02 consultar o último
+registro. Não declarar atualização automática nem homologação até comparar com
+o Bling. Evidência: [T02 — consulta do último saldo diário](./evidence/T02-DAILY-BALANCE-LOOKUP-2026-11-21.md).
+
 Gisele esclareceu que queria a cópia escrita da tabela semanal do relatório,
 sem linhas extras de variação. A tabela foi reduzida às linhas de saldo inicial,
 receitas, despesas e saldo acumulado, preservando a regra aprovada sem ajuste.
@@ -1311,23 +1387,27 @@ a composição por forma identificada e o valor não identificado; não usa a li
 limitada de detalhes para calcular totais. Os cards Ambíguos e Chargebacks não
 são exibidos; PIX, Boletos e Cartão permanecem com seus próprios detalhes.
 
-O card TOTAL RECEBIDO substitui Conciliação e soma somente entradas presentes
-no snapshot oficial de lançamentos conciliados de Caixa e Bancos; sua janela
-lista as mesmas linhas usadas no total. A sincronização de 15/11 não conseguiu
-ler Contas a Receber por escopo ausente (`BLING_API_SCOPE_INSUFFICIENT`, zero
-recebíveis lidos), portanto os valores exibidos ainda refletem o último snapshot
-publicado, 15/11/2026 02:13, e não uma nova carga completa. Depois do reparo da
-consulta SQL ambígua de `payment_method`, o snapshot do dashboard voltou a
-carregar localmente. O botão Atualizar agora explica quando a leitura de
-recebíveis falha por falta de acesso e avisa que aqueles valores são do último
-snapshot concluído. A autorização da API para recebíveis é dependência para a
-próxima atualização diária. A T03 está aberta no protótipo para aprovação
-visual; não marcar sincronização completa. Na revisão posterior, a T03 foi
-reaberta com PIX, Boletos e Cartão, sem os cards Ambíguos e Chargebacks, e a
-soma da distribuição passou a coincidir com “TOTAL A RECEBER”. Isso valida a
-consistência da tela com o snapshot local, não uma nova sincronização do Bling.
+O registro histórico abaixo descreve o comportamento observado antes da revisão
+de regra de 21/11: “TOTAL RECEBIDO” somava entradas conciliadas de Caixa e Bancos.
+Essa fonte foi revogada pela responsável e não vale para a regra atual. Hoje o
+card deve somar Contas a Receber liquidadas no período De/Até pelo líquido
+“Recebido”, e o detalhe deve listar as mesmas baixas. A tela lê a tabela
+`receipts`, mas a sincronização API ainda não a preenche; o valor permanece
+ausente. A última leitura documentada falhou com
+`BLING_API_SCOPE_INSUFFICIENT`. Portanto, nem a última sincronização nem os
+valores recebidos estão homologados. Em 22/11, Gisele autorizou usar o campo
+exato `Recebido` do relatório do Bling para o card. A conferência de
+01/11/2026–18/11/2026 mostrou no relatório impresso 974 linhas e
+R$ 267.001,76 recebidos; a lista filtrada mostrou 972 títulos e o mesmo valor,
+com taxas de R$ 4.603,69. A diferença de duas linhas precisa ser explicada. O
+valor ainda não foi importado no banco local, então o card continua sem base
+confirmada; não inserir total agregado ou registros inventados para preencher
+a tela. Ver a auditoria e os próximos passos em
+[`evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md`](evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md).
 Evidência:
 [`T03 — detalhes de Contas a Receber`](evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md).
+O estado do recebimento e a contagem/período confirmados estão em
+[`evidence/T03-RECEIVED-API-AND-RANGE-2026-11-22.md`](evidence/T03-RECEIVED-API-AND-RANGE-2026-11-22.md).
 
 ### DRE T06 — regra tributária e memória das fontes — 21/11/2026
 
@@ -1390,6 +1470,62 @@ vários dispositivos, continua valendo o serviço e banco privados centrais do
 ADR-002. Os percentuais BK-066/BK-067 não mudaram, pois o pipeline e a conciliação
 continuam pendentes.
 
+Na retomada de 21/11, revisei a fotografia local das fontes. Contas a Pagar ainda
+tem uma carga concluída parcial e outra tentativa sem registros lidos; não há
+recebimentos efetivos importados; as duas exportações de recebidos de setembro
+diferem em duas linhas; ainda faltam NF de entrada, âncora de estoque de
+2026-01-09 (9 de janeiro de 2026) e PGDAS 09/2026 na seleção examinada. A T06 segue sem execução
+persistida para setembro. Não iniciei uma execução incompleta nem converti
+lacunas em zero. A auditoria de prontidão e as ações verificáveis estão em
+[`DRE-SOURCE-READINESS-2026-11-21.md`](evidence/DRE-SOURCE-READINESS-2026-11-21.md).
+
+### Recorte de atraso confirmado e waterfall DRE iniciado — 22/11/2026
+
+A responsável confirmou que “Em atraso” na T03 e na T04 deve obedecer ao
+intervalo **De e Até** do painel. Corrigi os dois cards e detalhes para usar o
+mesmo conjunto: título aberto, vencimento dentro do intervalo e vencimento
+anterior a hoje. Vencimentos antes de De e depois de Até não entram. Os testes
+de interface de T03 e T04 passaram, incluindo um caso com data atual fixa. A
+regra e a evidência ficaram documentadas em seus arquivos de tela.
+
+Comecei o waterfall do manual DRE §6.4 como cálculo puro independente do motor
+contábil genérico. O cálculo percorre deduções, receita líquida, custos, margem
+de contribuição, fixos, EBITDA gerencial, resultado líquido e CAPEX; propaga
+ausência em vez de mostrar zero. Os testes de `internal/financial` e
+`internal/drememory` passaram. Ainda não conectei esse motor às fontes nem ao
+snapshot da T06; nenhum resultado sintético é apresentado como real.
+
+Corrijo também uma referência ambígua que eu mesmo escrevi: setembro/2026 é a
+competência de comparação escolhida pela responsável, mas a âncora de estoque
+descrita no manual é **2026-01-09, 9 de janeiro de 2026**. Eu havia escrito
+01/09 em uma atualização, dando a entender 1º de setembro; essa data estava
+errada. As evidências da DRE foram corrigidas para ISO e por extenso. A busca
+read-only desta etapa não encontrou a âncora no Drive conectado.
+
+Evidências:
+[`DRE-WATERFALL-CALCULATOR-2026-11-22.md`](evidence/DRE-WATERFALL-CALCULATOR-2026-11-22.md),
+[`T03-RECEIVABLE-DETAILS-2026-11-15.md`](evidence/T03-RECEIVABLE-DETAILS-2026-11-15.md),
+[`T04-PAYABLES-DATE-RANGE-DETAILS-2026-11-15.md`](evidence/T04-PAYABLES-DATE-RANGE-DETAILS-2026-11-15.md).
+
+### Nova consulta de prontidão da DRE — 22/11/2026
+
+Consultei em modo somente leitura o PostgreSQL local em uso pelo protótipo.
+Confirmei uma carga `SUCCESS` de 15.650 recebíveis, dos quais 14.778 não têm
+competência nem ID de categoria; a carga mais recente concluída de Contas a
+Pagar segue `PARTIAL` (10.363 linhas; 76 sem categoria), e há uma tentativa
+posterior parada em `RUNNING` com zero registros lidos. `receipts` permanece
+vazia e `statement_snapshots` não contém execução DRE. A conexão Bling está
+`CONNECTED`, mas isso sozinho não resolve os campos ausentes nem comprova a
+cobertura dos relatórios. Registrei esses números e os limites em
+[`DRE-SOURCE-READINESS-2026-11-22.md`](evidence/DRE-SOURCE-READINESS-2026-11-22.md).
+
+Este registro de 21/11 foi supersedido pela decisão de 22/11 documentada
+abaixo: atraso considera o intervalo De/Até. A âncora do CMV mencionada aqui é
+2026-01-09 (9 de janeiro de 2026), conforme o manual; não é 1º de setembro.
+O relatório local não prova essa âncora nem explica as 26 diferenças
+quantitativas. A implementação DRE continua não homologada; não gravei cálculo
+ou valor financeiro incompleto.
+
 ### Fonte oficial da DRE mensal e classificação do DAS — 21/11/2026
 
 Na conferência do Drive, localizei `PADRAO_OFICIAL_DRE_MENSAL.md` e a matriz
@@ -1446,3 +1582,46 @@ categoria/direção dos movimentos de Caixa ainda precisam chegar ao importador,
 e as contribuições/snapshot DRE seguem sem ligação. O gate, a homologação e os
 percentuais BK-066/BK-067 permanecem iguais. Detalhes em
 [`DRE-IMPLEMENTATION-AND-HANDOFF-2026-11-21.md`](evidence/DRE-IMPLEMENTATION-AND-HANDOFF-2026-11-21.md).
+
+### Retomada da auditoria de atraso e da DRE — 21/11/2026
+
+Na T03 e na T04, confirmei que os cards “Em atraso” filtram apenas
+`vencimento < De` e ignoram `Até`. Isso explica a exibição de títulos muito
+antigos; a regra correta para o intervalo selecionado ainda precisa da decisão
+da responsável, então nenhum valor foi alterado por suposição. A pergunta está
+pendente e as evidências estão em `T03-RECEIVABLE-DETAILS-2026-11-15.md` e
+`T04-PAYABLES-DATE-RANGE-DETAILS-2026-11-15.md`.
+
+Na auditoria da DRE de setembro, o snapshot local contém 7 recebíveis com
+competência 09/2026 frente a 1.474 títulos no relatório local de recebidos;
+`receipts` segue sem registros. A cópia tem 271 títulos a pagar da competência,
+5 sem categoria, e a última carga concluída de Pagar está parcial. O CSV de
+estoque tem 120 linhas, 26 divergências na equação simples de quantidade e uma
+linha sem descrição; não há custo histórico demonstrado para a âncora de
+2026-01-09 (9 de janeiro de 2026). Esses dados não suportam uma DRE fechada. A busca no Drive não
+localizou o arquivo da âncora/custo nem o detalhe que explica as divergências;
+a usuária foi consultada enquanto a análise independente continua. Não gerei
+snapshot incompleto, não usei zeros para esconder lacunas e não forcei os totais
+da matriz oficial de setembro. Evidência atualizada em
+[`DRE-SOURCE-READINESS-2026-11-21.md`](evidence/DRE-SOURCE-READINESS-2026-11-21.md).
+### Atualização da correção T03/T04 e auditoria da DRE — 22/11/2026
+
+A regra de atraso foi confirmada pela responsável: o card e o detalhe de T03 e T04 usam somente títulos em aberto/parcialmente pagos cujo vencimento esteja dentro do intervalo De–Até selecionado e anterior à data atual. Os cards e seus detalhes usam o mesmo conjunto filtrado; vencimentos anteriores ao início do intervalo deixam de aparecer. Os testes de interface direcionados passaram: 49 testes em `App.test.tsx` e `T03ReceivablesDetails.test.tsx`. `npm run lint` e `npm run build` também passaram.
+
+Sobre o valor: a responsável confirmou que não há títulos pagos parcialmente. Portanto, nenhum cálculo de saldo restante parcial deve ser aplicado aos dados atuais. Essa confirmação não transforma recebimentos liquidados em zero: o card **TOTAL RECEBIDO** depende do relatório de liquidações, separado dos títulos em aberto.
+
+Para a DRE, a autoridade de comparação já está registrada no manual: matriz oficial de setembro/2026 indicada por `PADRAO_OFICIAL_DRE_MENSAL.md`. A exportação detalhada que diverge não é uma alternativa equivalente. A auditoria local encontrou que a integração não coleta categoria/competência dos títulos pagos, não há valor líquido normalizado e o relatório de recebimentos efetivos não foi importado. A responsável confirmou que não há títulos pagos parcialmente. A sincronização foi corrigida para obter o detalhe dos títulos quitados, necessário para categoria e competência, sem exigir campo de saldo em aberto. A validação focada passou; os registros normalizados somente serão enriquecidos após a próxima sincronização completa. A prova detalhada e os limites do pacote local estão em `docs/evidence/DRE-SOURCE-READINESS-2026-11-22.md`. O motor aritmético permanece isolado e ainda não foi ligado a fontes reais nem homologado na T06.
+
+Gisele reforçou a ordem: concluir a T06 antes de voltar ao card “TOTAL RECEBIDO” da T03. O card zerado não significa recebimento igual a zero; o banco ainda não recebeu o relatório de liquidações. Ela confirmou que não há títulos pagos parcialmente; nenhum cálculo de saldo restante parcial se aplica aos dados atuais. A DRE não pode ser declarada concluída sem a carga/classificação das fontes e sem a âncora de estoque/custo de 09/01/2026 exigida para o CMV. O seletor mensal já existe, mas não há snapshot real. Próximo passo independente: continuar a integração auditável; para fechar o CMV, localizar ou receber a âncora. Depois da conciliação e aprovação da T06, concluir o recebimento da T03 com valor e detalhe vindos da mesma carga do relatório. Evidência: [`DRE-SOURCE-READINESS-2026-11-22.md`](evidence/DRE-SOURCE-READINESS-2026-11-22.md).
+
+### Reauditoria da âncora do CMV e atualização da T06 — 22/11/2026
+
+Ao revisar novamente o manual, confirmei que a data da regra não está em aberto: ele define `2026-01-09` (9 de janeiro) como âncora. A string `07_06_2026` consta no nome do arquivo citado, e o HTML auxiliar da DRE rastreável mostra uma posição agregada em 01/09/2026 (1º de setembro); nenhum dos dois substitui a data explícita do manual. O HTML informa R$ 160.454,96 de estoque agregado no início de setembro e R$ 166.427,04 no fim, e ressalva que a posição do ERP não comprova o CMV vendido. Não localizei a posição/custo detalhados por SKU da âncora nem o script `07_5_cmv_cmp.py` no perfil local ou no Drive. O bloqueio é a falta dessa fonte e a conciliação das 26 diferenças quantitativas, não uma dúvida sobre a data. A comparação oficial continua sendo a matriz aprovada de setembro, não o HTML auxiliar.
+
+Também conferi o CSV atual de Contas a Receber: 15.650 títulos, nenhum com estado `PARTIALLY_PAID` (14.773 pagos, 872 abertos e 5 cancelados). A responsável confirmou que não há título pago parcialmente; isso não significa recebimentos iguais a zero.
+
+Na T06, “Atualizar dados da tela” agora consulta novamente a memória do mês selecionado depois da sincronização. A mudança corrige a releitura da execução salva, mas não calcula nem grava um snapshot ausente. Validação: `App.test.tsx` (42 testes), build frontend e `go test ./internal/financial ./internal/drememory` passaram. T06 continua sem cálculo real, conciliação de fontes e aprovação; a ordem continua sendo concluir T06 antes de retomar o card TOTAL RECEBIDO da T03. Evidência detalhada: [`DRE-SOURCE-READINESS-2026-11-22.md`](evidence/DRE-SOURCE-READINESS-2026-11-22.md).
+
+### Ajuste do waterfall visível na T06 — 22/11/2026
+
+A auditoria encontrou que a tabela tinha códigos da DRE genérica em vez dos códigos do waterfall gerencial carregado pelo manual. Isso impedia a correspondência entre linhas salvas e exibidas e mantinha uma linha indevida de tributos sobre o lucro. A interface foi alinhada às rubricas e aos códigos do cálculo de referência, passou a renderizar as linhas da execução selecionada quando disponíveis e teve corrigida a explicação do DAS (estimado até o pagamento real e então substituído). Os indicadores aprovados de EBIT, EBITDA, CAPEX pago e CAPEX acumulado foram preservados. Validação em 22/11: build, lint, 42 testes de `App.test.tsx` e `go test ./internal/financial ./internal/drememory -count=1` passaram. `docs/evidence/DRE-SOURCE-READINESS-2026-11-22.md` registra o limite restante: sem snapshot real, fonte de CMV de 09/01/2026 e demais fontes classificadas, T06 continua sem valores homologáveis.

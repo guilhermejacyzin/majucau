@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { tooltipCatalog } from './tooltips'
-import type { BlingConfigAdapter, BlingImportAdapter, BlingOAuthAdapter, BlingPreviewAdapter, BootstrapAdapter, BootstrapState, DashboardSnapshotAdapter, NuvemPagoFutureImportAdapter, NuvemPagoFuturePreviewAdapter } from './bootstrap'
+import type { BlingConfigAdapter, BlingImportAdapter, BlingOAuthAdapter, BlingPreviewAdapter, BootstrapAdapter, BootstrapState, DashboardSnapshotAdapter, DREMemoryAdapter, NuvemPagoFutureImportAdapter, NuvemPagoFuturePreviewAdapter } from './bootstrap'
 
 const connectedBootstrap: BootstrapState = { app_version: '0.1.0-g1', worker: { service: 'majucau-worker', version: 'test-worker', state: 'OK', checked_at: '2026-08-16T12:00:00Z' }, integrations: [{ provider: 'BLING', status: 'CONNECTED', last_success_at: '2026-08-16T11:58:00Z', last_attempt_at: '2026-08-16T11:58:00Z' }, { provider: 'NUVEMSHOP', status: 'PARTIALLY_AVAILABLE' }, { provider: 'NUVEM_PAGO', status: 'UNAVAILABLE' }], checked_at: '2026-08-16T12:00:00Z' }
 const adapterFor = (state: BootstrapState): BootstrapAdapter => ({ getState: () => Promise.resolve(state) })
@@ -59,7 +59,7 @@ describe('shell financeiro', () => {
     expect(screen.getAllByText('Informativo; não entra no lucro da DRE.')).toHaveLength(2)
     const indicators = screen.getByRole('region', { name: 'Indicadores e composição da DRE' })
     expect(indicators.querySelectorAll('.mocap-card')).toHaveLength(8)
-    expect(screen.getByRole('table')).not.toHaveTextContent('CAPEX')
+    expect(screen.getByRole('table')).toHaveTextContent('CAPEX')
   })
 
   it('preserva os dois alertas da T04 e remove somente os dois alertas retirados', async () => {
@@ -88,24 +88,45 @@ describe('shell financeiro', () => {
 
     expect(month).toHaveValue('2026-10')
     expect(await screen.findByText(/Não foi possível consultar a memória de outubro de 2026/)).toBeInTheDocument()
-    expect(screen.getAllByText('Competência: outubro de 2026').length).toBeGreaterThan(0)
+    expect(screen.getByText(/outubro de 2026 · regras do espelho de referência/)).toBeInTheDocument()
     expect(screen.queryByText(/Não foi possível consultar a memória de setembro de 2026/)).not.toBeInTheDocument()
   })
 
-  it('abre a memória da linha da DRE e identifica a regra fiscal como pendente', async () => {
+  it('reconsulta a memória da competência da DRE depois de atualizar a tela', async () => {
+    const user = userEvent.setup()
+    const getMemory = vi.fn(async () => ({ error_code: 'DRE_MEMORY_NOT_FOUND', message: 'Ainda não existe uma execução salva para esta competência.' }))
+    const dreMemoryAdapter: DREMemoryAdapter = { getMemory }
+    const blingOAuthAdapter: BlingOAuthAdapter = {
+      start: async () => ({ status: 'AUTHORIZING' }),
+      status: async () => ({ status: 'CONNECTED' }),
+      test: async () => ({ status: 'SUCCESS', page_record_count: 1 }),
+      disconnect: async () => ({ status: 'NOT_CONFIGURED' }),
+      sync: async () => ({ status: 'SUCCESS', receivables: { pages_read: 1, records_read: 1 }, payables: { pages_read: 1, records_read: 1 } }),
+    }
+    render(<App bootstrapAdapter={adapterFor(connectedBootstrap)} dreMemoryAdapter={dreMemoryAdapter} blingOAuthAdapter={blingOAuthAdapter} />)
+    await user.click(await screen.findByRole('button', { name: 'DRE' }))
+    await waitFor(() => expect(getMemory).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByRole('button', { name: 'Atualizar dados da tela' }))
+
+    await waitFor(() => expect(getMemory).toHaveBeenCalledTimes(2))
+    expect(getMemory).toHaveBeenNthCalledWith(2, '2026-09')
+  })
+
+  it('abre a memória da linha DAS com a regra de competência M+1', async () => {
     const user = userEvent.setup()
     render(<App bootstrapAdapter={adapterFor(connectedBootstrap)} />)
     await screen.findByRole('heading', { name: 'Visão Executiva' })
     await user.click(screen.getByRole('button', { name: 'DRE' }))
 
-    const taxRow = screen.getByRole('row', { name: /^Tributos sobre o Lucro/ })
+    const taxRow = screen.getByRole('row', { name: /^DAS/ })
     await user.click(within(taxRow).getByRole('button', { name: 'Ver regra e composição' }))
 
-    expect(await screen.findByRole('dialog', { name: 'Memória de cálculo — Tributos sobre o Lucro' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Memória de cálculo — DAS' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Regra informativa' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Fontes e situação' })).toBeInTheDocument()
-    expect(screen.getByText(/O imposto pago no mês 11 refere-se à competência 10/)).toBeInTheDocument()
-    expect(screen.getByText(/Aguardando fórmula do especialista e dados fiscais conciliados/)).toBeInTheDocument()
+    expect(screen.getByText(/pagamento no mês M\+1 pertence à competência anterior/)).toBeInTheDocument()
+    expect(screen.getByText(/estimativa calculada do manual; ao constar pago, substituir pela fonte real/)).toBeInTheDocument()
     expect(screen.getByText(/Este texto descreve a regra prevista; não representa valores calculados/)).toBeInTheDocument()
     expect(screen.getByText(/A consulta não foi concluída; não é possível afirmar se existe cálculo salvo/)).toBeInTheDocument()
   })
@@ -298,9 +319,25 @@ describe('shell financeiro', () => {
 
     await user.click(screen.getByRole('button', { name: 'Atualizar dados da tela' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('O Bling não autorizou a leitura de Contas a Receber.')
-    expect(screen.getByRole('alert')).toHaveTextContent('última atualização concluída')
+    expect(await screen.findByRole('alert')).toHaveTextContent('O Bling recusou a leitura de Borderôs e Contas Financeiras')
+    expect(screen.getByRole('alert')).toHaveTextContent('Recebidos continuará sem valor confirmado até a atualização terminar')
     expect(snapshotReads).toBe(2)
+  })
+
+  it('explica que Recebidos depende da permissão de Borderôs', async () => {
+    const user = userEvent.setup()
+    const blingOAuthAdapter: BlingOAuthAdapter = {
+      start: async () => ({ status: 'AUTHORIZING' }),
+      status: async () => ({ status: 'CONNECTED' }),
+      test: async () => ({ status: 'SUCCESS', page_record_count: 1 }),
+      disconnect: async () => ({ status: 'NOT_CONFIGURED' }),
+      sync: async () => ({ status: 'PARTIAL', error_code: 'BLING_RECEIVABLE_BORDERO_SCOPE_INSUFFICIENT', message: 'permission denied', receivables: { pages_read: 157, records_read: 15651 }, payables: { pages_read: 0, records_read: 0 } }),
+    }
+    render(<App bootstrapAdapter={adapterFor(connectedBootstrap)} blingOAuthAdapter={blingOAuthAdapter} />)
+    await screen.findByRole('heading', { name: 'Visão Executiva' })
+    await user.click(screen.getByRole('button', { name: 'Atualizar dados da tela' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('leitura de Borderôs')
+    expect(screen.getByRole('alert')).toHaveTextContent('sem valor confirmado')
   })
 
   it('não apresenta zero como valor confirmado quando não há dados do Bling', async () => {
@@ -366,6 +403,7 @@ describe('shell financeiro', () => {
   })
 
   it('usa o período selecionado para os cards e abre as mesmas contas nos detalhes', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-22T12:00:00-03:00'), toFake: ['Date'] })
     const user = userEvent.setup()
     const dashboardSnapshotAdapter: DashboardSnapshotAdapter = {
       getSnapshot: async () => ({
@@ -376,8 +414,10 @@ describe('shell financeiro', () => {
         payable_rows: [
           { supplier: 'Fornecedor do período A', document: 'DOC-A', due_date: '2026-11-17', value: '-40.0000', status: '1' },
           { supplier: 'Fornecedor do período B', document: 'DOC-B', due_date: '2026-11-25', value: '-60.0000', status: '1' },
+          { supplier: 'Fornecedor antigo de 2023', document: 'DOC-2023', due_date: '2023-11-25', value: '-9000.0000', status: '1' },
           { supplier: 'Título cancelado', document: 'DOC-C', due_date: '2026-11-18', value: '-999.0000', status: '5' },
           { supplier: 'Fornecedor vencido', document: 'DOC-D', due_date: '2026-11-05', value: '-10.0000', status: '1' },
+          { supplier: 'Conta já paga', document: 'DOC-PAGO', due_date: '2026-11-04', value: '-5.0000', status: '2' },
         ],
         cash_flow: { inflows_next_30_days: { value: '100.0000', state: 'CONFIRMED', source_system: 'BLING' }, outflows_next_30_days: { value: '-100.0000', state: 'CONFIRMED', source_system: 'BLING' }, inflows_next_60_days: { value: '100.0000', state: 'CONFIRMED', source_system: 'BLING' }, outflows_next_60_days: { value: '-100.0000', state: 'CONFIRMED', source_system: 'BLING' } },
       }),
@@ -393,14 +433,23 @@ describe('shell financeiro', () => {
     expect(payableTotalCard).toHaveTextContent('-R$ 100,00')
     expect(payableTotalCard?.querySelector('.mocap-empty-value')).toHaveClass('mocap-negative-value')
     expect(screen.getByText('VENCE NA DATA').closest('article')).toHaveTextContent('2 contas')
-    expect(screen.getByText('EM ATRASO NA DATA').closest('article')).toHaveTextContent('-R$ 10,00')
+    expect(screen.getByText('EM ATRASO NA DATA').closest('article')).toHaveTextContent('-R$ 40,00')
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Ver detalhes: TOTAL A PAGAR NA DATA' }))
     const details = screen.getByRole('dialog', { name: 'TOTAL A PAGAR NA DATA' })
     expect(within(details).getByText('Fornecedor do período A')).toBeInTheDocument()
     expect(within(details).getByText('Fornecedor do período B')).toBeInTheDocument()
+    expect(within(details).queryByText('Fornecedor antigo de 2023')).not.toBeInTheDocument()
     expect(within(details).queryByText('Título cancelado')).not.toBeInTheDocument()
+    expect(within(details).queryByText('Conta já paga')).not.toBeInTheDocument()
     expect(within(details).queryByText('Fornecedor vencido')).not.toBeInTheDocument()
+    await user.click(within(details).getByRole('button', { name: 'Fechar detalhes' }))
+    await user.click(screen.getByRole('button', { name: 'Ver detalhes: EM ATRASO NA DATA' }))
+    const overdueDetails = screen.getByRole('dialog', { name: 'EM ATRASO NA DATA' })
+    expect(within(overdueDetails).getByText('Fornecedor do período A')).toBeInTheDocument()
+    expect(within(overdueDetails).queryByText('Fornecedor vencido')).not.toBeInTheDocument()
+    expect(within(overdueDetails).queryByText('Conta já paga')).not.toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('mantém títulos sem categoria visíveis sem exibir o rótulo parcial', async () => {

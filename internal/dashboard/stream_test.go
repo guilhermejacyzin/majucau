@@ -40,11 +40,14 @@ type scriptedDashboardTx struct {
 }
 
 func (tx *scriptedDashboardTx) QueryRow(_ context.Context, query string, args ...any) pgx.Row {
+	if query == dashboardReceivablesReceivedSummarySQL {
+		return scriptedDashboardSummaryRow{values: []any{"0.0000", int64(0), int64(0), false}}
+	}
 	if query == dashboardReceivablesByMethodSQL {
 		if tx.distribution != nil {
 			return tx.distribution
 		}
-		return scriptedDashboardSummaryRow{values: []any{"0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), false}}
+		return scriptedDashboardSummaryRow{values: []any{"0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), "0.0000", int64(0), false}}
 	}
 	if strings.Contains(query, "SELECT checkpoint.connection_id::text") {
 		// Most scripted dashboard cases do not seed an approved opening-balance
@@ -72,6 +75,18 @@ type scriptedDashboardErrorRow struct{ err error }
 func (row scriptedDashboardErrorRow) Scan(...any) error { return row.err }
 
 func (tx *scriptedDashboardTx) Query(_ context.Context, query string, args ...any) (pgx.Rows, error) {
+	if query == dashboardReceivableReceiptRowsSQL {
+		return &emptyDashboardRows{}, nil
+	}
+	if query == dashboardReceivableRowsSQL || query == dashboardPayableRowsSQL {
+		tx.queryArgs = append(tx.queryArgs, append([]any(nil), args...))
+		if len(tx.queryRows) == 0 {
+			return nil, pgx.ErrNoRows
+		}
+		rows := tx.queryRows[0]
+		tx.queryRows = tx.queryRows[1:]
+		return rows, nil
+	}
 	if query == dashboardCashMovementRowsSQL {
 		tx.queryArgs = append(tx.queryArgs, append([]any(nil), args...))
 		if len(tx.queryRows) == 0 {
@@ -158,7 +173,7 @@ func (row scriptedDashboardSummaryRow) Scan(dest ...any) error {
 }
 
 type dashboardRowValues struct {
-	fields    [7]string
+	fields    []string
 	oversized bool
 }
 
@@ -177,11 +192,18 @@ func (rows *scriptedDashboardRows) Next() bool {
 }
 
 func (rows *scriptedDashboardRows) Scan(dest ...any) error {
-	if rows.index == 0 || rows.index > len(rows.values) || len(dest) < 2 || len(dest) > 8 {
+	if rows.index == 0 || rows.index > len(rows.values) || len(dest) < 2 || len(dest) > 10 {
 		return pgx.ErrNoRows
 	}
 	value := rows.values[rows.index-1]
+	if oversized, ok := dest[len(dest)-1].(*bool); ok && value.oversized {
+		*oversized = true
+		return nil
+	}
 	stringCount := len(dest) - 1
+	if len(value.fields) != stringCount {
+		return pgx.ErrNoRows
+	}
 	for index := 0; index < stringCount; index++ {
 		target, ok := dest[index].(*string)
 		if !ok {
@@ -202,7 +224,7 @@ func (*scriptedDashboardRows) Err() error { return nil }
 
 func TestReadReceivablesByMethodKeepsLastNormalizedReportValues(t *testing.T) {
 	tx := &scriptedDashboardTx{distribution: scriptedDashboardSummaryRow{values: []any{
-		"100.00", int64(2), "0.00", int64(0), "250.00", int64(3), "50.00", int64(1), true,
+		"100.00", int64(2), "0.00", int64(0), "250.00", int64(3), "0.00", int64(0), "0.00", int64(0), "50.00", int64(1), true,
 	}}}
 	got, err := readReceivablesByMethod(context.Background(), tx, true, true)
 	if err != nil {
@@ -215,7 +237,7 @@ func TestReadReceivablesByMethodKeepsLastNormalizedReportValues(t *testing.T) {
 		t.Fatalf("normalized report values should stay visible even if the daily refresh is stale, got %+v", got.Pix)
 	}
 	unavailableTx := &scriptedDashboardTx{distribution: scriptedDashboardSummaryRow{values: []any{
-		"0.00", int64(0), "0.00", int64(0), "0.00", int64(0), "0.00", int64(0), false,
+		"0.00", int64(0), "0.00", int64(0), "0.00", int64(0), "0.00", int64(0), "0.00", int64(0), "0.00", int64(0), false,
 	}}}
 	unavailable, err := readReceivablesByMethod(context.Background(), unavailableTx, false, false)
 	if err != nil || unavailable.Pix.State != "UNAVAILABLE" || unavailable.Pix.Value != "" {
@@ -228,9 +250,9 @@ func TestWriteDashboardSnapshotStreamsRowsInReadOnlyTransaction(t *testing.T) {
 	tx := &scriptedDashboardTx{
 		summary: scriptedDashboardSummaryRow{values: dashboardSummaryValues()},
 		queryRows: []pgx.Rows{
-			&scriptedDashboardRows{values: []dashboardRowValues{{fields: [7]string{"Cliente", "Nuvem Pago", "", "2026-09-22", "40.0000", "39.0000", "PROJECTED"}}}},
-			&scriptedDashboardRows{values: []dashboardRowValues{{fields: [7]string{"Fornecedor", "NF-1", "2026-09-23", "-80.0000", "Insumos", "OPEN", ""}}}},
-			&scriptedDashboardRows{values: []dashboardRowValues{{fields: [7]string{"2026-09-12", "Itaú", "Recebimento", "125.0000", "", "", ""}}}},
+			&scriptedDashboardRows{values: []dashboardRowValues{{fields: []string{"Cliente", "Nuvem Pago", "", "CARD", "2026-09-22", "40.0000", "39.0000", "", "PROJECTED"}}}},
+			&scriptedDashboardRows{values: []dashboardRowValues{{fields: []string{"Fornecedor", "NF-1", "2026-09-23", "-80.0000", "Insumos", "OPEN"}}}},
+			&scriptedDashboardRows{values: []dashboardRowValues{{fields: []string{"2026-09-12", "Itaú", "Recebimento", "125.0000"}}}},
 		},
 	}
 	db := &scriptedDashboardDB{tx: tx}
@@ -520,12 +542,12 @@ func TestDashboardDetailStreamsUseExplicitBounds(t *testing.T) {
 	cases := []struct {
 		name       string
 		stream     func(context.Context, pgx.Tx, io.Writer) error
-		fields     [7]string
+		fields     []string
 		firstKey   string
 		firstValue string
 	}{
-		{name: "receivables", stream: streamReceivableRows, fields: [7]string{"Cliente", "Bling", "Cartão", "2026-10-04", "100.00", "100.00", "OPEN"}, firstKey: "customer", firstValue: "Cliente"},
-		{name: "payables", stream: streamPayableRows, fields: [7]string{"Fornecedor", "NF-1", "2026-10-04", "-100.00", "Insumos", "OPEN", ""}, firstKey: "supplier", firstValue: "Fornecedor"},
+		{name: "receivables", stream: streamReceivableRows, fields: []string{"Cliente", "Bling", "Cartão", "CARD", "2026-10-04", "100.00", "100.00", "75.00", "OPEN"}, firstKey: "customer", firstValue: "Cliente"},
+		{name: "payables", stream: streamPayableRows, fields: []string{"Fornecedor", "NF-1", "2026-10-04", "-100.00", "Insumos", "OPEN"}, firstKey: "supplier", firstValue: "Fornecedor"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -548,6 +570,9 @@ func TestDashboardDetailStreamsUseExplicitBounds(t *testing.T) {
 			}
 			if len(records) != 1 || records[0][tc.firstKey] != tc.firstValue {
 				t.Fatalf("unexpected streamed records: %#v", records)
+			}
+			if tc.name == "receivables" && records[0]["open_balance"] != "75.00" {
+				t.Fatalf("receivable open balance = %q, want exact remaining balance 75.00", records[0]["open_balance"])
 			}
 		})
 	}

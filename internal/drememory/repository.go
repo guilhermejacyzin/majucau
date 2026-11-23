@@ -100,6 +100,73 @@ func (r *Repository) Execute(ctx context.Context, ruleVersionID uuid.UUID, input
 	return snapshotID, nil
 }
 
+// ExecuteReference persists the approved manual waterfall, rather than the
+// generic accounting DRE. The caller must supply source amounts and explicit
+// availability from a validated, immutable source snapshot. This method does
+// not classify facts or interpret missing inputs as zero.
+func (r *Repository) ExecuteReference(ctx context.Context, ruleVersionID uuid.UUID, inputHash string, in financial.DREReferenceInput) (uuid.UUID, error) {
+	if r == nil || r.pool == nil {
+		return uuid.Nil, ErrUnavailable
+	}
+	inputHash = strings.ToLower(strings.TrimSpace(inputHash))
+	if ruleVersionID == uuid.Nil || len(inputHash) != 64 || !isHex(inputHash) || in.PeriodStart.IsZero() || in.PeriodEnd.IsZero() {
+		return uuid.Nil, ErrInvalidExecution
+	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var ruleCode string
+	var ruleNumber int
+	var approved bool
+	if err := tx.QueryRow(ctx, `SELECT rule_code, version, status = 'APPROVED' FROM financial_rule_versions WHERE id = $1`, ruleVersionID).Scan(&ruleCode, &ruleNumber, &approved); err != nil {
+		return uuid.Nil, fmt.Errorf("read DRE reference rule version: %w", err)
+	}
+	if !approved || !strings.HasPrefix(strings.ToUpper(ruleCode), "DRE") {
+		return uuid.Nil, ErrInvalidExecution
+	}
+	in.RuleVersion = fmt.Sprintf("%s-v%d", ruleCode, ruleNumber)
+	result, err := financial.CalculateDREReference(in)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("calculate DRE reference: %w", err)
+	}
+	var runID uuid.UUID
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO calculation_runs (calculation_type, rule_version_id, reference_date, status, input_hash)
+		VALUES ('DRE', $1, $2, 'RUNNING', $3)
+		RETURNING id`, ruleVersionID, result.PeriodStart, inputHash).Scan(&runID); err != nil {
+		return uuid.Nil, fmt.Errorf("create DRE reference calculation run: %w", err)
+	}
+	status := statementStatus(result.Status)
+	var snapshotID uuid.UUID
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO statement_snapshots (calculation_run_id, statement_type, period_start, period_end, status)
+		VALUES ($1, 'DRE', $2, $3, $4)
+		RETURNING id`, runID, result.PeriodStart, result.PeriodEnd, status).Scan(&snapshotID); err != nil {
+		return uuid.Nil, fmt.Errorf("create DRE reference snapshot: %w", err)
+	}
+	lineIDs, err := writeReferenceLines(ctx, tx, snapshotID, ruleVersionID, result)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := writeCalculationSteps(ctx, tx, runID, snapshotID, ruleVersionID, lineIDs, result.CalculationMemory); err != nil {
+		return uuid.Nil, err
+	}
+	runStatus := "SUCCESS"
+	if status == "PARTIALLY_CONFIRMED" || status == "DIVERGENT" {
+		runStatus = "PARTIAL"
+	}
+	if _, err := tx.Exec(ctx, `SELECT finish_dre_calculation($1, $2)`, runID, runStatus); err != nil {
+		return uuid.Nil, fmt.Errorf("finalize DRE reference calculation: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("commit DRE reference memory: %w", err)
+	}
+	return snapshotID, nil
+}
+
 type Snapshot struct {
 	ID          uuid.UUID `json:"id"`
 	RunID       uuid.UUID `json:"run_id"`
@@ -383,8 +450,46 @@ func writeLines(ctx context.Context, tx pgx.Tx, snapshotID, ruleVersionID uuid.U
 	return lineIDs, nil
 }
 
+func writeReferenceLines(ctx context.Context, tx pgx.Tx, snapshotID, ruleVersionID uuid.UUID, result financial.DREReferenceResult) (map[financial.DRELineCode]uuid.UUID, error) {
+	lineIDs := make(map[financial.DRELineCode]uuid.UUID, len(result.Lines))
+	for order, line := range result.Lines {
+		var amount any
+		var unavailableReason any
+		var taxValueKind any
+		var taxMemory any
+		if line.Code == financial.DRERevenueDeductionsCode && result.TaxResolution != nil {
+			taxValueKind = result.TaxResolution.Kind
+			encoded, err := json.Marshal(result.TaxResolution)
+			if err != nil {
+				return nil, fmt.Errorf("encode DRE reference tax memory: %w", err)
+			}
+			taxMemory = encoded
+		}
+		availability := "AVAILABLE"
+		if line.Available {
+			amount = line.Amount.String()
+		} else {
+			availability = "UNAVAILABLE"
+			unavailableReason = unavailableInputReason
+		}
+		var id uuid.UUID
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO statement_lines (snapshot_id, line_code, label, amount, display_order, rule_version_id, availability_status, unavailable_reason, tax_value_kind, tax_memory)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+			RETURNING id`, snapshotID, line.Code, lineLabel(line.Code), amount, order, ruleVersionID, availability, unavailableReason, taxValueKind, taxMemory).Scan(&id); err != nil {
+			return nil, fmt.Errorf("write DRE reference line %s: %w", line.Code, err)
+		}
+		lineIDs[line.Code] = id
+	}
+	return lineIDs, nil
+}
+
 func writeSteps(ctx context.Context, tx pgx.Tx, runID, snapshotID, ruleVersionID uuid.UUID, lineIDs map[financial.DRELineCode]uuid.UUID, result financial.DREResult) error {
-	for _, step := range result.CalculationMemory {
+	return writeCalculationSteps(ctx, tx, runID, snapshotID, ruleVersionID, lineIDs, result.CalculationMemory)
+}
+
+func writeCalculationSteps(ctx context.Context, tx pgx.Tx, runID, snapshotID, ruleVersionID uuid.UUID, lineIDs map[financial.DRELineCode]uuid.UUID, steps []financial.DRECalculationStep) error {
+	for _, step := range steps {
 		lineID, ok := lineIDs[step.LineCode]
 		if !ok {
 			return fmt.Errorf("DRE memory output line %s is missing", step.LineCode)
@@ -507,6 +612,11 @@ func formulaExpression(step financial.DRECalculationStep) (string, error) {
 	switch step.Operation {
 	case "SUM":
 		return strings.Join(operands, " + "), nil
+	case "SUM_NEGATIVE_SOURCE_GROUP", "NEGATIVE_SOURCE_GROUP":
+		if len(operands) == 1 {
+			return "-" + operands[0], nil
+		}
+		return "-(" + strings.Join(operands, " + ") + ")", nil
 	case "IDENTITY":
 		if len(operands) == 1 {
 			return operands[0], nil
@@ -559,23 +669,63 @@ func dateOnly(value time.Time) time.Time {
 
 func lineLabel(code financial.DRELineCode) string {
 	labels := map[financial.DRELineCode]string{
-		financial.DREGrossRevenueCode:             "Receita bruta",
-		financial.DRERevenueDeductionsCode:        "Deduções da receita",
-		financial.DRENetRevenueCode:               "Receita líquida",
-		financial.DRECostOfGoodsSoldCode:          "Custo das mercadorias vendidas",
-		financial.DREGrossProfitCode:              "Lucro bruto",
-		financial.DRESellingExpensesCode:          "Despesas comerciais",
-		financial.DREAdministrativeCode:           "Despesas administrativas",
-		financial.DREOtherOperatingCode:           "Outras despesas operacionais",
-		financial.DREOperatingResultCode:          "Resultado operacional",
-		financial.DREFinancialResultCode:          "Resultado financeiro",
-		financial.DREOtherIncomeExpenseCode:       "Outras receitas e despesas",
-		financial.DREBeforeTaxCode:                "Resultado antes dos tributos sobre o lucro",
-		financial.DREIncomeTaxesCode:              "Tributos sobre o lucro",
-		financial.DRENetIncomeCode:                "Resultado líquido",
-		financial.DREDepreciationAmortizationCode: "Depreciação e amortização",
-		financial.DREBITCode:                      "EBIT",
-		financial.DREBITDACode:                    "EBITDA",
+		financial.DREGrossRevenueCode:                       "Receita bruta",
+		financial.DRERevenueDeductionsCode:                  "Deduções da receita",
+		financial.DRENetRevenueCode:                         "Receita líquida",
+		financial.DRECostOfGoodsSoldCode:                    "Custo das mercadorias vendidas",
+		financial.DREGrossProfitCode:                        "Lucro bruto",
+		financial.DRESellingExpensesCode:                    "Despesas comerciais",
+		financial.DREAdministrativeCode:                     "Despesas administrativas",
+		financial.DREOtherOperatingCode:                     "Outras despesas operacionais",
+		financial.DREOperatingResultCode:                    "Resultado operacional",
+		financial.DREFinancialResultCode:                    "Resultado financeiro",
+		financial.DREOtherIncomeExpenseCode:                 "Outras receitas e despesas",
+		financial.DREBeforeTaxCode:                          "Resultado antes dos tributos sobre o lucro",
+		financial.DREIncomeTaxesCode:                        "Tributos sobre o lucro",
+		financial.DRENetIncomeCode:                          "Resultado líquido",
+		financial.DREReferenceVariableExpensesCode:          "Despesas variáveis",
+		financial.DREReferenceContributionCode:              "Margem de contribuição",
+		financial.DREReferenceFixedExpensesCode:             "Despesas fixas",
+		financial.DREReferenceManagerialEBITDACode:          "EBITDA gerencial",
+		financial.DREReferenceFinancialIncomeCode:           "Receita financeira",
+		financial.DREReferenceFinancialExpenseCode:          "Despesa financeira",
+		financial.DREReferenceOtherIncomeCode:               "Outras receitas",
+		financial.DREReferenceCapexCode:                     "CAPEX",
+		financial.DREReferenceAdjustedNetCode:               "Lucro líquido ajustado",
+		financial.DREReferenceShippingCostCode:              "Custo de envios",
+		financial.DREReferenceMerchandiseSoldCode:           "Mercadoria vendida",
+		financial.DRELineCode("DAS"):                        "DAS",
+		financial.DRELineCode("GNRE"):                       "GNRE",
+		financial.DRELineCode("ICMS_ST"):                    "ICMS-ST",
+		financial.DRELineCode("DESCONTOS_INCONDICIONAL"):    "Descontos incondicionais",
+		financial.DRELineCode("DEVOLUCOES_DE_VENDAS"):       "Devoluções de vendas",
+		financial.DRELineCode("OUTROS_TRIBUTOS"):            "Outros tributos",
+		financial.DRELineCode("FRETE_PAGO_MAJUCAU"):         "Frete pago pela Majucau",
+		financial.DRELineCode("FRETE_PAGO_POR_CLIENTE"):     "Frete pago pelo cliente",
+		financial.DRELineCode("COMISSOES"):                  "Comissões",
+		financial.DRELineCode("MARKETING"):                  "Marketing",
+		financial.DRELineCode("TAXAS_DE_VENDAS"):            "Taxas de vendas",
+		financial.DRELineCode("OUTRAS_DESP_COMERCIAIS"):     "Outras despesas comerciais",
+		financial.DRELineCode("MAO_DE_OBRA_PRODUCAO"):       "Mão de obra de produção",
+		financial.DRELineCode("OCUPACAO"):                   "Ocupação",
+		financial.DRELineCode("MAO_DE_OBRA_ADMINISTRATIVO"): "Mão de obra administrativa",
+		financial.DRELineCode("BENEFICIOS_GERAIS"):          "Benefícios gerais",
+		financial.DRELineCode("SERVICOS_PROFISSIONAIS"):     "Serviços profissionais",
+		financial.DRELineCode("CONSUMO_E_MANUTENCAO"):       "Consumo e manutenção",
+		financial.DRELineCode("SOFTWARE"):                   "Software",
+		financial.DRELineCode("VIAGENS_E_TRANSPORTE"):       "Viagens e transporte",
+		financial.DRELineCode("PROMOTORIA_DE_VENDAS"):       "Promotoria de vendas",
+		financial.DRELineCode("PRO_LABORE"):                 "Pró-labore",
+		financial.DRELineCode("RETIRADA_DE_LUCRO"):          "Retirada de lucro",
+		financial.DRELineCode("OUTRAS_DESPESAS"):            "Outras despesas",
+		financial.DRELineCode("EQUIPAMENTOS"):               "Equipamentos",
+		financial.DRELineCode("EDIFICIOS_E_CONSTRUCOES"):    "Edifícios e construções",
+		financial.DRELineCode("MAQUINARIO_PRODUTIVO"):       "Maquinário produtivo",
+		financial.DRELineCode("TECNOLOGIA"):                 "Tecnologia",
+		financial.DRELineCode("MOVEIS_E_UTENSILIOS"):        "Móveis e utensílios",
+		financial.DREDepreciationAmortizationCode:           "Depreciação e amortização",
+		financial.DREBITCode:                                "EBIT",
+		financial.DREBITDACode:                              "EBITDA",
 	}
 	if label, ok := labels[code]; ok {
 		return label

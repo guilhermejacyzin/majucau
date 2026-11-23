@@ -18,6 +18,10 @@ export function GetBootstrapState() {
   return window['go']['main']['App']['GetBootstrapState']();
 }
 
+export function GetDRECalculationMemory(arg1) {
+  return window['go']['main']['App']['GetDRECalculationMemory'](arg1);
+}
+
 export function GetDashboardSnapshot() {
   return window['go']['main']['App']['GetDashboardSnapshot']();
 }

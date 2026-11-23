@@ -36,7 +36,7 @@ Os nomes abaixo são referências locais; nenhum arquivo de dados foi copiado pa
 | `produtos_estrutura_2026-11-15-17-37-33.csv` e `produtos_estrutura_2026-11-15-17-38-13.csv` | Cada arquivo contém 1.254 linhas e os dois têm o mesmo SHA-256: são duplicatas byte a byte. Trazem produto final, componente, quantidade, custo unitário e operação. | A estrutura precisa de vigência histórica e validação de componentes repetidos. A duplicata deve ser importada uma única vez. |
 | `relatorio_15_11_2026 (3).csv` | 276 linhas de ordens de produção, com início/término previstos, produto, quantidade e situação. | O arquivo traz datas previstas; confrontar com datas reais antes de tratar produção prevista como evento realizado. |
 | `relatorio_15_11_2026 (2).csv` | 49 linhas com produto, código, data prevista, quantidade e valor. | O tipo exato de relatório e o significado dos campos precisam ser identificados antes de classificar. |
-| `relatorio_15_11_2026 (4).csv` | 120 linhas; cabeçalhos indicam saldo antes de 01/09/2026, entradas, saídas e saldo em 30/09/2026 por produto. | É um resumo de estoque do mês candidato; não comprova a âncora histórica de 09/01/2026 nem os eventos detalhados de custo. |
+| `relatorio_15_11_2026 (4).csv` | 120 linhas; cabeçalhos indicam saldo antes de 01/09/2026, entradas, saídas e saldo em 30/09/2026 por produto. | É um resumo de estoque do mês candidato; não comprova a âncora histórica de 2026-01-09 (9 de janeiro de 2026) nem os eventos detalhados de custo. |
 | `relatorio_15_11_2026.csv` e `relatorio_15_11_2026 (1).csv` | 335 linhas cada, com produto, quantidade, valor unitário e valor total. | Os arquivos têm hashes diferentes. A natureza de cada relatório e a cobertura ainda não foram identificadas; não escolher um deles por suposição. |
 | `Majucau_Margem_Produtos_Validada_Setembro_2026.xlsx` | Abas `Margem Produtos` (51 × 27), `Premissas` (31 × 2) e `Auditoria Custos` (50 × 13). | É apoio de margem de produtos, não substitui os eventos auditáveis de compras, produção, estoque e venda requeridos pelo CMV. |
 | `PGDASD-DECLARACAO-22000026202608001..pdf` e cópia `(1)` | Os nomes identificam declaração da competência 08/2026. | Não é o PGDAS de setembro; obter a declaração da competência candidata e conferir período/valores. |
@@ -56,7 +56,7 @@ Os nomes abaixo são referências locais; nenhum arquivo de dados foi copiado pa
 | NF de entrada | Não localizada no pacote `Setembro.zip` nem na seleção local pesquisada. |
 | Produção | Exportação com 276 linhas localizada, mas contém previsões; data real e ficha precisam ser conciliadas. |
 | Estruturas/fichas técnicas | Arquivo com 1.254 linhas localizado em duas cópias idênticas; exige validação e vigência. |
-| Produtos/estoque e âncora | Catálogo de produtos e resumo de setembro existem localmente; não foi localizado o relatório de posição de estoque/custo da âncora de 09/01/2026 citado no manual. |
+| Produtos/estoque e âncora | Catálogo de produtos e resumo de setembro existem localmente; não foi localizado o relatório de posição de estoque/custo da âncora de 2026-01-09 (9 de janeiro de 2026) citado no manual. |
 
 PGDAS e complementos de tributos: há somente documento identificado como competência agosto de 2026 nesta seleção. A declaração de setembro não foi localizada.
 

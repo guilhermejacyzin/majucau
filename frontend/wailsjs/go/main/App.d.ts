@@ -11,9 +11,9 @@ export function GetBlingOAuthStatus(arg1:string):Promise<application.BlingOAuthS
 
 export function GetBootstrapState():Promise<main.BootstrapState>;
 
-export function GetDashboardSnapshot():Promise<main.WailsDashboardSnapshot>;
+export function GetDRECalculationMemory(arg1:string):Promise<main.WailsDRECalculationMemory>;
 
-export function GetDRECalculationMemory(arg1:string):Promise<unknown>;
+export function GetDashboardSnapshot():Promise<main.WailsDashboardSnapshot>;
 
 export function ImportBlingReceipts(arg1:string):Promise<application.BlingReceiptImportResult>;
 

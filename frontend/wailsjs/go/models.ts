@@ -520,13 +520,35 @@ export namespace application {
 	        this.status = source["status"];
 	    }
 	}
+	export class DashboardReceiptRow {
+	    date: string;
+	    customer?: string;
+	    document?: string;
+	    method?: string;
+	    value: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DashboardReceiptRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.customer = source["customer"];
+	        this.document = source["document"];
+	        this.method = source["method"];
+	        this.value = source["value"];
+	    }
+	}
 	export class DashboardReceivableRow {
 	    customer?: string;
 	    origin: string;
 	    payment_method?: string;
+	    payment_group?: string;
 	    due_date?: string;
 	    gross_value?: string;
 	    net_value?: string;
+	    open_balance?: string;
 	    status: string;
 	
 	    static createFrom(source: any = {}) {
@@ -538,9 +560,11 @@ export namespace application {
 	        this.customer = source["customer"];
 	        this.origin = source["origin"];
 	        this.payment_method = source["payment_method"];
+	        this.payment_group = source["payment_group"];
 	        this.due_date = source["due_date"];
 	        this.gross_value = source["gross_value"];
 	        this.net_value = source["net_value"];
+	        this.open_balance = source["open_balance"];
 	        this.status = source["status"];
 	    }
 	}
@@ -548,6 +572,8 @@ export namespace application {
 	    pix: DashboardMetric;
 	    boleto: DashboardMetric;
 	    card: DashboardMetric;
+	    bank_deposit: DashboardMetric;
+	    digital_wallet: DashboardMetric;
 	    unclassified: DashboardMetric;
 	
 	    static createFrom(source: any = {}) {
@@ -559,6 +585,8 @@ export namespace application {
 	        this.pix = this.convertValues(source["pix"], DashboardMetric);
 	        this.boleto = this.convertValues(source["boleto"], DashboardMetric);
 	        this.card = this.convertValues(source["card"], DashboardMetric);
+	        this.bank_deposit = this.convertValues(source["bank_deposit"], DashboardMetric);
+	        this.digital_wallet = this.convertValues(source["digital_wallet"], DashboardMetric);
 	        this.unclassified = this.convertValues(source["unclassified"], DashboardMetric);
 	    }
 	
@@ -745,6 +773,413 @@ export namespace application {
 
 }
 
+export namespace drememory {
+	
+	export class Source {
+	    included: boolean;
+	    inclusion_rule: string;
+	    exclusion_reason?: string;
+	    source_type: string;
+	    source_record_id: string;
+	    source_item_key?: string;
+	    document_ref?: string;
+	    // Go type: time
+	    competence_date?: any;
+	    category_id?: string;
+	    source_status?: string;
+	    // Go type: domain
+	    source_amount?: any;
+	    // Go type: domain
+	    contribution_amount?: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new Source(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.included = source["included"];
+	        this.inclusion_rule = source["inclusion_rule"];
+	        this.exclusion_reason = source["exclusion_reason"];
+	        this.source_type = source["source_type"];
+	        this.source_record_id = source["source_record_id"];
+	        this.source_item_key = source["source_item_key"];
+	        this.document_ref = source["document_ref"];
+	        this.competence_date = this.convertValues(source["competence_date"], null);
+	        this.category_id = source["category_id"];
+	        this.source_status = source["source_status"];
+	        this.source_amount = this.convertValues(source["source_amount"], null);
+	        this.contribution_amount = this.convertValues(source["contribution_amount"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Operand {
+	    code: string;
+	    // Go type: domain
+	    amount?: any;
+	    available: boolean;
+	    unavailable_reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Operand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.amount = this.convertValues(source["amount"], null);
+	        this.available = source["available"];
+	        this.unavailable_reason = source["unavailable_reason"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Step {
+	    operation: string;
+	    formula: string;
+	    // Go type: domain
+	    output?: any;
+	    available: boolean;
+	    unavailable_reason?: string;
+	    operands: Operand[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Step(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.operation = source["operation"];
+	        this.formula = source["formula"];
+	        this.output = this.convertValues(source["output"], null);
+	        this.available = source["available"];
+	        this.unavailable_reason = source["unavailable_reason"];
+	        this.operands = this.convertValues(source["operands"], Operand);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Line {
+	    id: number[];
+	    code: string;
+	    label: string;
+	    // Go type: domain
+	    amount?: any;
+	    available: boolean;
+	    unavailable_reason?: string;
+	    steps: Step[];
+	    sources: Source[];
+	    tax_value_kind?: string;
+	    tax_resolution?: financial.DRETaxResolution;
+	
+	    static createFrom(source: any = {}) {
+	        return new Line(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.label = source["label"];
+	        this.amount = this.convertValues(source["amount"], null);
+	        this.available = source["available"];
+	        this.unavailable_reason = source["unavailable_reason"];
+	        this.steps = this.convertValues(source["steps"], Step);
+	        this.sources = this.convertValues(source["sources"], Source);
+	        this.tax_value_kind = source["tax_value_kind"];
+	        this.tax_resolution = this.convertValues(source["tax_resolution"], financial.DRETaxResolution);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Snapshot {
+	    id: number[];
+	    run_id: number[];
+	    // Go type: time
+	    period_start: any;
+	    // Go type: time
+	    period_end: any;
+	    status: string;
+	    rule_code: string;
+	    rule_version: number;
+	    input_hash: string;
+	    lines: Line[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Snapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.run_id = source["run_id"];
+	        this.period_start = this.convertValues(source["period_start"], null);
+	        this.period_end = this.convertValues(source["period_end"], null);
+	        this.status = source["status"];
+	        this.rule_code = source["rule_code"];
+	        this.rule_version = source["rule_version"];
+	        this.input_hash = source["input_hash"];
+	        this.lines = this.convertValues(source["lines"], Line);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+
+}
+
+export namespace financial {
+	
+	export class DREAmount {
+	    // Go type: domain
+	    Amount: any;
+	    Available: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DREAmount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Amount = this.convertValues(source["Amount"], null);
+	        this.Available = source["Available"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DRETaxRate {
+	    // Go type: domain
+	    numerator: any;
+	    // Go type: domain
+	    denominator: any;
+	    source_competence?: string;
+	    tax_source_record_ids?: string[];
+	    nf_source_record_ids?: string[];
+	    used_fallback: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DRETaxRate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.numerator = this.convertValues(source["numerator"], null);
+	        this.denominator = this.convertValues(source["denominator"], null);
+	        this.source_competence = source["source_competence"];
+	        this.tax_source_record_ids = source["tax_source_record_ids"];
+	        this.nf_source_record_ids = source["nf_source_record_ids"];
+	        this.used_fallback = source["used_fallback"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DRETaxWeeklyContribution {
+	    // Go type: time
+	    start_date: any;
+	    // Go type: time
+	    end_date: any;
+	    // Go type: domain
+	    revenue: any;
+	    revenue_kind: string;
+	    revenue_source_ids?: string[];
+	    // Go type: domain
+	    tax_amount: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new DRETaxWeeklyContribution(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.start_date = this.convertValues(source["start_date"], null);
+	        this.end_date = this.convertValues(source["end_date"], null);
+	        this.revenue = this.convertValues(source["revenue"], null);
+	        this.revenue_kind = source["revenue_kind"];
+	        this.revenue_source_ids = source["revenue_source_ids"];
+	        this.tax_amount = this.convertValues(source["tax_amount"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DRETaxResolution {
+	    competence: string;
+	    kind: string;
+	    amount: DREAmount;
+	    reason?: string;
+	    rule_version: string;
+	    tax_source_record_ids?: string[];
+	    rate?: DRETaxRate;
+	    weekly?: DRETaxWeeklyContribution[];
+	    weekly_reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DRETaxResolution(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.competence = source["competence"];
+	        this.kind = source["kind"];
+	        this.amount = this.convertValues(source["amount"], DREAmount);
+	        this.reason = source["reason"];
+	        this.rule_version = source["rule_version"];
+	        this.tax_source_record_ids = source["tax_source_record_ids"];
+	        this.rate = this.convertValues(source["rate"], DRETaxRate);
+	        this.weekly = this.convertValues(source["weekly"], DRETaxWeeklyContribution);
+	        this.weekly_reason = source["weekly_reason"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace main {
 	
 	export class WailsIntegrationStatus {
@@ -845,6 +1280,40 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class WailsDRECalculationMemory {
+	    snapshot?: drememory.Snapshot;
+	    error_code?: string;
+	    message?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WailsDRECalculationMemory(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.snapshot = this.convertValues(source["snapshot"], drememory.Snapshot);
+	        this.error_code = source["error_code"];
+	        this.message = source["message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class WailsDashboardSnapshot {
 	    as_of: string;
 	    last_bling_sync_at?: string;
@@ -853,6 +1322,7 @@ export namespace main {
 	    receivables_by_method?: application.DashboardReceivablesByMethod;
 	    future_b2c: application.DashboardMetric;
 	    receipts_month: application.DashboardMetric;
+	    receivables_received: application.DashboardMetric;
 	    receivables_overdue: application.DashboardMetric;
 	    receivables_due_next_90_days: application.DashboardMetric;
 	    receivables_due_next_30_days: application.DashboardMetric;
@@ -869,6 +1339,7 @@ export namespace main {
 	    capex_paid_month?: application.DashboardMetric;
 	    capex_accumulated?: application.DashboardMetric;
 	    receivable_rows?: application.DashboardReceivableRow[];
+	    receipt_rows?: application.DashboardReceiptRow[];
 	    payable_rows?: application.DashboardPayableRow[];
 	    error_code?: string;
 	    message?: string;
@@ -886,6 +1357,7 @@ export namespace main {
 	        this.receivables_by_method = this.convertValues(source["receivables_by_method"], application.DashboardReceivablesByMethod);
 	        this.future_b2c = this.convertValues(source["future_b2c"], application.DashboardMetric);
 	        this.receipts_month = this.convertValues(source["receipts_month"], application.DashboardMetric);
+	        this.receivables_received = this.convertValues(source["receivables_received"], application.DashboardMetric);
 	        this.receivables_overdue = this.convertValues(source["receivables_overdue"], application.DashboardMetric);
 	        this.receivables_due_next_90_days = this.convertValues(source["receivables_due_next_90_days"], application.DashboardMetric);
 	        this.receivables_due_next_30_days = this.convertValues(source["receivables_due_next_30_days"], application.DashboardMetric);
@@ -902,6 +1374,7 @@ export namespace main {
 	        this.capex_paid_month = this.convertValues(source["capex_paid_month"], application.DashboardMetric);
 	        this.capex_accumulated = this.convertValues(source["capex_accumulated"], application.DashboardMetric);
 	        this.receivable_rows = this.convertValues(source["receivable_rows"], application.DashboardReceivableRow);
+	        this.receipt_rows = this.convertValues(source["receipt_rows"], application.DashboardReceiptRow);
 	        this.payable_rows = this.convertValues(source["payable_rows"], application.DashboardPayableRow);
 	        this.error_code = source["error_code"];
 	        this.message = source["message"];

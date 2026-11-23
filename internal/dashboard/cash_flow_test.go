@@ -127,6 +127,19 @@ func TestCashFlowCompletenessUsesLatestNormalizedBatchForEachSource(t *testing.T
 	}
 }
 
+func TestOpenAndOverdueViewsExcludePaidPayableAndReceivableStatuses(t *testing.T) {
+	for name, query := range map[string]string{
+		"receivables": dashboardEligibleReceivablesCTE,
+		"payable cards": dashboardStreamSummarySQL,
+		"payable details": dashboardPayableRowsSQL,
+		"cash flow": cashFlowCandidatesSQL,
+	} {
+		if !strings.Contains(query, "'OPEN', 'PARTIALLY_PAID'") && !strings.Contains(query, "'1', '3', 'OPEN', 'PARTIALLY_PAID'") {
+			t.Errorf("%s query does not restrict financial values to open or partially paid titles", name)
+		}
+	}
+}
+
 func TestWeeklyBalanceCarriesReconciledOpeningThroughSelectedPeriod(t *testing.T) {
 	periods := []application.DashboardCashFlowPeriod{
 		{From: "2026-11-08", Through: "2026-11-14", Inflows: dashboardFlowMetric("200.00", true), Outflows: dashboardFlowMetric("-50.00", true)},

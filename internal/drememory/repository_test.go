@@ -21,6 +21,7 @@ func TestFormulaExpressionUsesRecordedOperationsAndOperands(t *testing.T) {
 		{name: "sum", step: financial.DRECalculationStep{Operation: "SUM", OperandCodes: []financial.DRELineCode{financial.DREGrossRevenueCode, financial.DRERevenueDeductionsCode}, OperandValues: []financial.DREAmount{{Available: true}, {Available: true}}}, want: "GROSS_REVENUE + REVENUE_DEDUCTIONS"},
 		{name: "identity", step: financial.DRECalculationStep{Operation: "IDENTITY", OperandCodes: []financial.DRELineCode{financial.DREOperatingResultCode}, OperandValues: []financial.DREAmount{{Available: true}}}, want: "OPERATING_RESULT"},
 		{name: "signed expense subtraction", step: financial.DRECalculationStep{Operation: "SUBTRACT_SIGNED_EXPENSE", OperandCodes: []financial.DRELineCode{financial.DREOperatingResultCode, financial.DREDepreciationAmortizationCode}, OperandValues: []financial.DREAmount{{Available: true}, {Available: true}}}, want: "OPERATING_RESULT - (DEPRECIATION_AND_AMORTIZATION)"},
+		{name: "negative source group", step: financial.DRECalculationStep{Operation: "SUM_NEGATIVE_SOURCE_GROUP", OperandCodes: []financial.DRELineCode{"DAS", "GNRE"}, OperandValues: []financial.DREAmount{{Available: true}, {Available: true}}}, want: "-(DAS + GNRE)"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

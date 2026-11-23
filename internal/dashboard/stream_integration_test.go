@@ -55,7 +55,7 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 		`CREATE TEMP TABLE raw_records (id uuid, payload jsonb) ON COMMIT DROP`,
 		`CREATE TEMP TABLE receivables (id uuid, connection_id uuid, source_system text, source_entity text, source_id text, business_type text, customer_id uuid, raw_record_id uuid, status text, payment_method text, open_balance numeric, net_amount numeric, gross_amount numeric, due_date date, expected_receipt_date date, source_payment_method_id bigint, source_financial_account_id bigint) ON COMMIT DROP`,
 		`CREATE TEMP TABLE receivable_sync_snapshot_rows (sync_batch_id uuid, receivable_id uuid) ON COMMIT DROP`,
-		`CREATE TEMP TABLE receipts (id uuid, source_system text, status text, receipt_date date, amount numeric) ON COMMIT DROP`,
+		`CREATE TEMP TABLE receipts (id uuid, connection_id uuid, source_system text, source_entity text, source_id text, raw_record_id uuid, status text, receipt_date date, amount numeric) ON COMMIT DROP`,
 		`CREATE TEMP TABLE payables (id uuid, connection_id uuid, source_system text, source_entity text, source_id text, source_payment_method_id bigint, source_financial_account_id bigint, open_balance numeric, due_date date, status text) ON COMMIT DROP`,
 		`CREATE TEMP TABLE payable_sync_snapshot_rows (sync_batch_id uuid, payable_id uuid) ON COMMIT DROP`,
 		`CREATE TEMP TABLE payments (id uuid, source_system text, payment_date date, amount numeric) ON COMMIT DROP`,
@@ -186,8 +186,8 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO receivables (id, source_system, source_entity, source_id, business_type, customer_id, raw_record_id, status, open_balance, net_amount, gross_amount, due_date, expected_receipt_date) VALUES
-		  ($1::uuid, 'BLING', 'bling.conta_receber', 'bling-1', 'B2C', $2::uuid, NULL, '1', 100, NULL, 100, $3::date + 25, NULL),
-		  ($4::uuid, 'BLING', 'bling.conta_receber', 'bling-2', 'B2C', $2::uuid, NULL, '1', 50, NULL, 50, $3::date + 10, NULL)`,
+		  ($1::uuid, 'BLING', 'bling.conta_receber', 'bling-1', 'B2C', $2::uuid, NULL, 'OPEN', 100, NULL, 100, $3::date + 25, NULL),
+		  ($4::uuid, 'BLING', 'bling.conta_receber', 'bling-2', 'B2C', $2::uuid, NULL, 'OPEN', 50, NULL, 50, $3::date + 10, NULL)`,
 		blingReceivableID, blingCustomerID, asOf.Format("2006-01-02"), independentReceivableID); err != nil {
 		t.Fatalf("seed cross-source matching and separate receivables: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 		t.Fatalf("payment-method totals should use the deduplicated liquid amounts and Nuvem Pago method: %+v", snapshot.ReceivablesByMethod)
 	}
 	methodTotal := new(big.Rat)
-	for _, metric := range []application.DashboardMetric{snapshot.ReceivablesByMethod.Pix, snapshot.ReceivablesByMethod.Boleto, snapshot.ReceivablesByMethod.Card, snapshot.ReceivablesByMethod.Unclassified} {
+	for _, metric := range []application.DashboardMetric{snapshot.ReceivablesByMethod.Pix, snapshot.ReceivablesByMethod.Boleto, snapshot.ReceivablesByMethod.Card, snapshot.ReceivablesByMethod.BankDeposit, snapshot.ReceivablesByMethod.DigitalWallet, snapshot.ReceivablesByMethod.Unclassified} {
 		value, ok := new(big.Rat).SetString(metric.Value)
 		if !ok {
 			t.Fatalf("payment-method value %q is not a decimal", metric.Value)
@@ -238,7 +238,7 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 		t.Fatalf("read summary with current Bling and stale Nuvem Pago sources: %v", err)
 	}
 	singleSourceMethodTotal := new(big.Rat)
-	for _, metric := range []application.DashboardMetric{singleSourceSnapshot.ReceivablesByMethod.Pix, singleSourceSnapshot.ReceivablesByMethod.Boleto, singleSourceSnapshot.ReceivablesByMethod.Card, singleSourceSnapshot.ReceivablesByMethod.Unclassified} {
+	for _, metric := range []application.DashboardMetric{singleSourceSnapshot.ReceivablesByMethod.Pix, singleSourceSnapshot.ReceivablesByMethod.Boleto, singleSourceSnapshot.ReceivablesByMethod.Card, singleSourceSnapshot.ReceivablesByMethod.BankDeposit, singleSourceSnapshot.ReceivablesByMethod.DigitalWallet, singleSourceSnapshot.ReceivablesByMethod.Unclassified} {
 		value, ok := new(big.Rat).SetString(metric.Value)
 		if !ok {
 			t.Fatalf("single-source payment-method value %q is not a decimal", metric.Value)
@@ -285,7 +285,7 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 	if snapshot.CashBalance.State != "UNAVAILABLE" || snapshot.CashBalance.Value != "" {
 		t.Fatalf("current Itaú balance must stay unavailable without a verified opening balance; movement net must not be mislabeled as an account balance: %+v", snapshot.CashBalance)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO bling_cash_balance_checkpoints (connection_id, account_source_id, reference_date, reconciled_amount, source) VALUES ($1::uuid, '1', '2026-10-10', 1000, 'USER_APPROVED_BLING_SCREENSHOT')`, connectionID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO bling_cash_balance_checkpoints (connection_id, account_source_id, reference_date, reconciled_amount, source) VALUES ($1::uuid, '1', '2026-10-10', 1000, 'USER_APPROVED_BLING_SCREENSHOT'), ($1::uuid, '1', '2026-10-18', 1200, 'USER_APPROVED_BLING_SCREENSHOT')`, connectionID); err != nil {
 		t.Fatalf("seed approved Itaú balance checkpoint: %v", err)
 	}
 	snapshot, err = readStreamSummary(ctx, tx, asOf)
@@ -302,8 +302,8 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read summary with approved checkpoint and complete empty reconciliation: %v", err)
 	}
-	if snapshot.CashBalance.State != "CONFIRMED" || snapshot.CashBalance.Value != "1000.0000" {
-		t.Fatalf("saldo atual must display the exact user-approved checkpoint even when no Itaú movement is returned: %+v", snapshot.CashBalance)
+	if snapshot.CashBalance.State != "CONFIRMED" || snapshot.CashBalance.Value != "1200.0000" {
+		t.Fatalf("saldo atual must show the latest dated Itaú balance record, not derive a balance from movements: %+v", snapshot.CashBalance)
 	}
 	if snapshot.ReceiptsMonth.State != "CONFIRMED" || snapshot.ReceiptsMonth.Value != "0" || snapshot.PaymentsMonth.State != "CONFIRMED" || snapshot.PaymentsMonth.Value != "0" {
 		t.Fatalf("a complete empty reconciliation snapshot should confirm zero movements: receipts=%+v payments=%+v", snapshot.ReceiptsMonth, snapshot.PaymentsMonth)
@@ -318,8 +318,8 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read summary with a newly reconciled Itaú movement: %v", err)
 	}
-	if snapshot.CashBalance.State != "CONFIRMED" || snapshot.CashBalance.Value != "975.0000" {
-		t.Fatalf("saldo atual must equal the approved checkpoint plus the signed reconciled Itaú delta: %+v", snapshot.CashBalance)
+	if snapshot.CashBalance.State != "CONFIRMED" || snapshot.CashBalance.Value != "1200.0000" {
+		t.Fatalf("newly reconciled cash movements must not change the daily balance record shown by the card: %+v", snapshot.CashBalance)
 	}
 	if snapshot.ReceiptsMonth.Value != "120.00" || snapshot.PaymentsMonth.Value != "-30.00" {
 		t.Fatalf("monthly totals must follow official reconciliation membership even when optional situation is empty: receipts=%+v payments=%+v", snapshot.ReceiptsMonth, snapshot.PaymentsMonth)
@@ -334,6 +334,32 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 	}
 	if len(receiptDetails) != 2 || receiptDetails[0].Date != "2026-10-10" || receiptDetails[0].Value != "100.00" || receiptDetails[1].Date != "2026-10-12" || receiptDetails[1].Value != "20.00" {
 		t.Fatalf("receipt detail must show the exact same reconciled inflows, including the row with optional situation empty: %v", receiptDetails)
+	}
+	receiptBatchID := "00000000-0000-4000-8000-000000000041"
+	receiptRawID := "00000000-0000-4000-8000-000000000042"
+	if _, err := tx.Exec(ctx, `INSERT INTO integration_sync_batches (id, connection_id, resource, started_at, finished_at, status, correlation_id, data_stage) VALUES ($1::uuid, $2::uuid, 'bling_contas_recebidas_report_v1', $3, $3, 'SUCCESS', $4::uuid, 'NORMALIZED')`, receiptBatchID, connectionID, asOf, correlationID); err != nil {
+		t.Fatalf("seed normalized Contas a Receber report batch: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO raw_records (id, payload) VALUES ($1::uuid, '{"customer_name":"Cliente recebido","external_document":"NF-9","payment_method":"PIX"}')`, receiptRawID); err != nil {
+		t.Fatalf("seed normalized liquid receipt evidence: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO receipts (id, connection_id, source_system, source_entity, source_id, raw_record_id, status, receipt_date, amount) VALUES ('00000000-0000-4000-8000-000000000043', $1::uuid, 'BLING', 'bling_contas_recebidas_report_v1', 'NF-9', $2::uuid, 'CONFIRMED', '2026-10-12', 122.45)`, connectionID, receiptRawID); err != nil {
+		t.Fatalf("seed received amount from Contas a Receber: %v", err)
+	}
+	received, err := readReceivablesReceived(ctx, tx, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil || received.State != "CONFIRMED" || received.Value != "122.45" || received.Count != 1 {
+		t.Fatalf("T03 received total must use liquid Contas a Receber amount, got %+v err=%v", received, err)
+	}
+	var reportDetails bytes.Buffer
+	if err := streamReceiptRows(ctx, tx, &reportDetails); err != nil {
+		t.Fatalf("stream T03 Contas a Receber details: %v", err)
+	}
+	var importedReceiptDetails []application.DashboardReceiptRow
+	if err := json.Unmarshal([]byte("["+reportDetails.String()+"]"), &importedReceiptDetails); err != nil {
+		t.Fatalf("decode T03 Contas a Receber details: %v", err)
+	}
+	if len(importedReceiptDetails) != 1 || importedReceiptDetails[0].Date != "2026-10-12" || importedReceiptDetails[0].Customer != "Cliente recebido" || importedReceiptDetails[0].Value != "122.45" {
+		t.Fatalf("T03 detail must explain the same report value as its card: %+v", importedReceiptDetails)
 	}
 	currentPayableID := "00000000-0000-4000-8000-000000000011"
 	stalePayableID := "00000000-0000-4000-8000-000000000012"
@@ -369,12 +395,19 @@ func TestReadStreamSummaryPostgresRequiresNormalizedDailyStages(t *testing.T) {
 			t.Fatalf("seed current payable snapshot membership: %v", err)
 		}
 	}
+	paidCodeTwoID := "00000000-0000-4000-8000-000000000050"
+	if _, err := tx.Exec(ctx, `INSERT INTO payables (id, source_entity, open_balance, due_date, status) VALUES ($1::uuid, 'bling.conta_pagar', -999, $2::date - 1, '2')`, paidCodeTwoID, businessDate); err != nil {
+		t.Fatalf("seed paid numeric payable with a stale nonzero balance: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO payable_sync_snapshot_rows (sync_batch_id, payable_id) VALUES ($1::uuid, $2::uuid)`, payableBatchID, paidCodeTwoID); err != nil {
+		t.Fatalf("seed paid payable snapshot membership: %v", err)
+	}
 	snapshot, err = readStreamSummary(ctx, tx, asOf)
 	if err != nil {
 		t.Fatalf("read summary with daily payable membership: %v", err)
 	}
 	if snapshot.Payables.Value != "-710" || snapshot.Payables.Count != 10 {
-		t.Fatalf("payable total includes a stale account or excludes a legacy row: %+v, want -R$ 710 from 10 rows", snapshot.Payables)
+		t.Fatalf("payable total must exclude paid numeric status 2 even when its stored balance is stale: %+v, want -R$ 710 from 10 rows", snapshot.Payables)
 	}
 	if snapshot.PayablesDueNext7Days.State != "CONFIRMED" || snapshot.PayablesDueNext7Days.Value != "-40" || snapshot.PayablesDueNext7Days.Count != 2 {
 		t.Fatalf("upcoming payables should include only open outflows due on days 1–7 from the current snapshot: %+v, want -R$ 40 from 2 rows", snapshot.PayablesDueNext7Days)

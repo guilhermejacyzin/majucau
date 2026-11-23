@@ -463,10 +463,10 @@ function App({ bootstrapAdapter, dashboardSnapshotAdapter, dreMemoryAdapter, bli
     if (result.status === 'SUCCESS' || result.status === 'PARTIAL') await refreshDataViews()
     if (result.status === 'PARTIAL') {
       if (result.error_code === 'BLING_RECEIVABLE_BORDERO_SCOPE_INSUFFICIENT') {
-        throw new Error('O Bling negou a leitura de Borderôs, necessária para identificar data e valor recebido. Inclua a permissão de leitura de Borderôs no aplicativo e autorize novamente; o card continuará sem valor confirmado até a atualização concluir.')
+        throw new Error('O Bling negou a leitura de Borderôs, necessária para identificar data e valor recebido. Inclua a permissão de leitura de Borderôs no aplicativo e autorize novamente; depois execute a atualização novamente para preencher o card.')
       }
       if (result.error_code === 'BLING_API_SCOPE_INSUFFICIENT') {
-        throw new Error('O Bling recusou a leitura de Borderôs e Contas Financeiras, necessária para identificar o Itaú e os recebimentos. Inclua a permissão de leitura desses recursos no aplicativo e autorize novamente; Recebidos continuará sem valor confirmado até a atualização terminar.')
+        throw new Error('O Bling recusou a leitura de Borderôs e Contas Financeiras, necessária para identificar o Itaú e os recebimentos. Inclua a permissão de leitura desses recursos no aplicativo e autorize novamente; depois execute a atualização novamente para preencher o card.')
       }
       throw new Error(result.message || 'A atualização terminou parcialmente. Alguns valores podem continuar da última atualização concluída; confira Integrações.')
     }

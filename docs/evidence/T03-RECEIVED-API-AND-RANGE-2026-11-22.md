@@ -190,3 +190,12 @@ O card **Recebidos** deve refletir a origem escolhida no Bling em: **Contas a Re
 ### Verificação do card após a reclamação de valor zerado — 23/11/2026
 
 Inspecionei a janela Wails em execução na T03. Na versão atual, `TOTAL RECEBIDO` aparece como `—` e informa “Recebimento não confirmado pela API · Itaú”; não aparece como `R$ 0,00`. O snapshot do worker também retorna `receivables_received.state=UNAVAILABLE`. Portanto, o resultado continua ausente e não pode ser tratado como zero confirmado. Corrigi o vínculo da T03 para ler `receivables_received` explicitamente, separado de `receipts_month` (métrica de movimentos bancários), e acrescentei um teste que impede o total bancário mensal de ser usado como substituto. Isso corrige a separação de origem, mas não cria o valor de recebimentos: o Bling negou HTTP 403 para Borderôs e Contas Financeiras. A sincronização com esses escopos continua necessária para preencher o card e seus detalhes.
+
+### Atualização manual observada — 23/11/2026, 01:49
+
+- Na T03, acionei **Atualizar dados da tela**. O botão entrou em “Atualizando dados financeiros…” e permaneceu ocupado até a API concluir.
+- A atualização terminou às `01:49` e exibiu o erro de autorização: o Bling recusou Borderôs e Contas Financeiras. O card `TOTAL RECEBIDO` continuou `—`; portanto a tentativa real não carregou o valor.
+- O período visível era `23/11/2026–21/01/2027`. `R$ 271.263,63` é o card **TOTAL A RECEBER**, não o valor recebido.
+- Corrigi o texto do alerta no código para orientar a responsável a habilitar os acessos e executar a atualização novamente; a janela aberta ainda conserva a mensagem da tentativa anterior.
+- Validação da alteração: `npm test -- src/App.test.tsx` passou com 44 testes e `npm run typecheck` passou. Isso valida a interface e a mensagem, mas não substitui a permissão nem comprova recebimentos reais.
+- Próximo passo bloqueado por autorização externa: incluir escopos de leitura de Borderôs e Contas Financeiras no aplicativo Bling, autorizar novamente e repetir a atualização. O Bling informa que alterações de escopo revogam as autorizações existentes; ainda não declarar T03 homologada.

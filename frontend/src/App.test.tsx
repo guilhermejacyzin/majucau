@@ -320,7 +320,7 @@ describe('shell financeiro', () => {
     await user.click(screen.getByRole('button', { name: 'Atualizar dados da tela' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('O Bling recusou a leitura de Borderôs e Contas Financeiras')
-    expect(screen.getByRole('alert')).toHaveTextContent('Recebidos continuará sem valor confirmado até a atualização terminar')
+    expect(screen.getByRole('alert')).toHaveTextContent('depois execute a atualização novamente para preencher o card')
     expect(snapshotReads).toBe(2)
   })
 
@@ -337,7 +337,7 @@ describe('shell financeiro', () => {
     await screen.findByRole('heading', { name: 'Visão Executiva' })
     await user.click(screen.getByRole('button', { name: 'Atualizar dados da tela' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('leitura de Borderôs')
-    expect(screen.getByRole('alert')).toHaveTextContent('sem valor confirmado')
+    expect(screen.getByRole('alert')).toHaveTextContent('depois execute a atualização novamente para preencher o card')
   })
 
   it('não apresenta zero como valor confirmado quando não há dados do Bling', async () => {

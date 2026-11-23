@@ -25,19 +25,26 @@ Isso foi observado visualmente; ainda não foi provado se o banco está sem dado
 ou se a aplicação não conseguiu carregar o snapshot.
 
 Na consulta de processos/serviços, PostgreSQL estava em execução e não havia
-serviço nem processo do worker Majucau em execução. Isso pode explicar o app
-não carregar dados, mas precisa ser confirmado examinando o Named Pipe, o
-snapshot salvo e a compatibilidade entre app e worker. A aba local
+serviço nem processo do worker Majucau em execução. Confirmei também que
+MAJUCAU_DATABASE_URL não está configurado nos ambientes do processo, usuário
+ou máquina, e não encontrei configuração local no repositório ou nas pastas
+padrão examinadas. O código do app solicita o snapshot ao worker e retorna
+estado indisponível se ele não responder. Portanto, a abertura observada não
+tinha caminho configurado até os dados financeiros; isso explica a falta de
+valores nesta execução. Ainda não confirma se o PostgreSQL contém ou não o
+banco e o snapshot esperados. A listagem de bancos não pôde ser concluída
+porque não há credencial local de conexão configurada. A aba local
 http://localhost:34115/ também recusou a conexão; a janela aberta foi o app
 Wails, não essa aba.
 
 Há várias cópias de executáveis em build/bin/ e artifacts/. A cópia mais
 recente encontrada em build/bin/ é majucau-dev.exe (23/11/2026 00:54);
 também há cópias de 01/11 e 08/11. Nenhuma cópia foi apagada: a versão
-correta com dados ainda não foi identificada e aberta com sucesso. Depois de
-abrir e conferir a versão correta, remover somente as cópias comprovadamente
-obsoletas, preservando instaladores, artefatos de teste necessários e os dados
-do PostgreSQL.
+correta com dados ainda não foi identificada e aberta com sucesso. As versões
+de 01/11 e 08/11 são mais antigas, mas não foram apagadas porque a versão
+correta com dados ainda não foi verificada; a responsável pediu que a limpeza
+aconteça depois dessa abertura. Preservar instaladores, artefatos de teste
+necessários e os dados do PostgreSQL.
 
 ## T03 — Contas a Receber
 

@@ -6,8 +6,10 @@ Leia primeiro a [passagem operacional de 23/11](evidence/PROJECT-STATE-HANDOFF-2
 ela supersede notas anteriores quando houver divergência sobre o estado
 corrente. Na abertura do executável mais recente, a T06/DRE estava vazia
 (quatro cards sem valor e última sincronização em branco). PostgreSQL estava
-ativo, mas não havia worker Majucau em execução; essa é uma hipótese para
-investigação, não causa confirmada. Nenhuma cópia de executável foi excluída,
+ativo, mas não havia worker Majucau em execução e MAJUCAU_DATABASE_URL não
+estava definido para processo, usuário ou máquina. Sem o worker e o endereço
+de conexão, o app não tinha caminho para o snapshot nesta abertura. O conteúdo
+do PostgreSQL não foi confirmado. Nenhuma cópia de executável foi excluída,
 pois ainda falta abrir e conferir a versão correta com dados.
 
 A responsável também relata que T03/T04 continuam mostrando resultados de

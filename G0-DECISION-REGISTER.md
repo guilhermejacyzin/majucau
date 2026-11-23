@@ -285,6 +285,13 @@ Qualquer mudança deve informar moeda, timezone, escala, arredondamento, frequê
 - Essa decisão permite uma estimativa transparente e provisória até o pagamento real; não a declara apuração fiscal oficial nem substitui a validação contábil/tributária. Fonte ausente não vira zero, 8,5% não mascara falta de base e valores sem suporte permanecem indisponíveis.
 - **Limite de execução:** esta aprovação de regra não significa que o cálculo esteja implementado ou ligado à origem. O gate para publicar valores depende do adaptador DRE, dados reais da competência, memória auditável e caso dourado de setembro, conforme o handoff `docs/evidence/DRE-IMPLEMENTATION-AND-HANDOFF-2026-11-21.md`.
 
+### Decisão operacional — excluir temporariamente o SKU 97001 da âncora de CMV
+
+- **Determinado por:** Gisele, nesta conversa Codex, em 2026-11-22 (America/Sao_Paulo): não conhece o produto “AMOSTRA 70% CACAU” e pediu para deixá-lo fora enquanto questiona a origem.
+- O registro do relatório `Visão Financeira do Estoque`, posição de 09/01/2026, SKU `97001`, deve ficar preservado como evidência de origem, mas excluído dos valores de âncora e dos cálculos de CMV/CMP enquanto a responsável não confirmar seu tratamento.
+- Exclusão não significa valor zero nem baixa do produto. A quantidade/custo correspondente fica pendente e a cobertura de CMV e os resultados dependentes não podem ser declarados completos ou conciliados.
+- A extração e o relatório estão documentados em `docs/evidence/DRE-BLING-STOCK-ANCHOR-2026-01-09.md`; a fonte foi o relatório do Bling “Visão Financeira do Estoque”, com valorização “Custo médio”.
+
 ### Complemento — fidelidade à referência e uma única versão para todos os acessos
 
 - **Confirmado por:** Gisele nesta conversa, em 2026-11-21.

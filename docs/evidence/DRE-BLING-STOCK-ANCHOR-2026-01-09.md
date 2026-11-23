@@ -19,15 +19,15 @@
 
 O relatório foi de fato obtido diretamente da interface autenticada do Bling; a antiga afirmação de que a âncora não foi localizada deixa de valer para esta etapa. A extração comprova a existência da posição por SKU na data pedida e pode ser preservada como fonte auditável.
 
-O SKU acima é uma anomalia material a conciliar antes de utilizá-lo na reconstrução de CMV/CMP. A consulta não deve excluir, corrigir, limitar ou substituir essa linha automaticamente. Até que quantidade e custo sejam confirmados no Bling ou pela responsável, não usar o total agregado como âncora aprovada e não publicar CMV, lucro ou DRE como conciliados. O detalhe por SKU deve ser comparado com a posição de estoque e com eventos históricos de entrada, saída, produção e ajuste indicados no manual.
+Em 22/11/2026, a responsável informou que não conhece o produto e determinou deixá-lo fora até questionar sua origem. Assim, o registro do SKU `97001` permanece preservado neste arquivo e na extração bruta apenas como evidência; fica excluído do valor de âncora usado nos cálculos de CMV/CMP até nova orientação. Não substituir por zero, corrigir o valor, nem tratar o restante da extração como âncora integralmente conciliada. O impacto permanece pendente; CMV e resultados dependentes não podem ser marcados como completos ou conciliados.
 
 ## Continuidade da auditoria
 
 1. Preservar o JSON bruto no computador de origem; manter `tmp/` fora do Git.
-2. Confirmar a quantidade/custo da linha SKU `97001` na data histórica e registrar a evidência corretiva, se houver.
+2. Manter o SKU `97001` fora do cálculo até a responsável confirmar o tratamento; não converter a exclusão temporária em baixa ou zero.
 3. Reconciliar os demais SKUs entre posição de 09/01/2026, entradas/saídas e custo médio; não usar apenas o total agregado.
 4. Importar linhas RAW e memória de origem no banco local somente após validar identidades, moeda, datas e decimal; guardar lote, arquivo, data do relatório e critério de valorização.
-5. Só então executar a reconstrução desde 01/01/2025 e comparar CMV da competência selecionada com a DRE-base de setembro/2026.
+5. Executar a reconstrução desde 01/01/2025 somente com a cobertura e as pendências identificadas; comparar CMV da competência selecionada com a DRE-base de setembro/2026 sem marcar o resultado como completo enquanto o SKU estiver pendente.
 
 ## Referências
 

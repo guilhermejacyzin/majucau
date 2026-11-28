@@ -1,16 +1,25 @@
 # Meta do Majucau
 
-## Estado mais recente — 23/11/2026
+## Estado mais recente — 28/11/2026
 
-Leia primeiro a [passagem operacional de 23/11](evidence/PROJECT-STATE-HANDOFF-2026-11-23.md);
-ela supersede notas anteriores quando houver divergência sobre o estado
-corrente. Na abertura do executável mais recente, a T06/DRE estava vazia
-(quatro cards sem valor e última sincronização em branco). PostgreSQL estava
-ativo, mas não havia worker Majucau em execução e MAJUCAU_DATABASE_URL não
-estava definido para processo, usuário ou máquina. Sem o worker e o endereço
-de conexão, o app não tinha caminho para o snapshot nesta abertura. O conteúdo
-do PostgreSQL não foi confirmado. Nenhuma cópia de executável foi excluída,
-pois ainda falta abrir e conferir a versão correta com dados.
+Leia primeiro a [passagem operacional de 28/11](evidence/PROJECT-STATE-HANDOFF-2026-11-28.md);
+ela supersede a passagem de 23/11 para o estado corrente e corrige um
+diagnóstico incompleto. A tela DRE vazia observada em 23/11 foi aberta pelo
+executável diretamente. O fluxo suportado é `scripts/start-prototype.ps1`,
+que prepara worker, conexão temporária e PostgreSQL isolado. Hoje foram
+confirmados os arquivos locais do PostgreSQL 18, a credencial DPAPI e o
+cofre; a instância isolada estava parada, sem worker ativo. A DSN não estar
+definida no ambiente global é esperado, pois o inicializador a injeta apenas
+nos processos que abre. O snapshot financeiro não foi consultado e o
+protótipo não foi aberto por esse fluxo nesta verificação; ainda não é
+possível afirmar que os dados esperados aparecem ou que a base está vazia.
+
+A cópia correta ainda precisa ser aberta e conferida antes de excluir qualquer
+executável. T03 Recebido continua sem homologação após a última tentativa
+registrada de API retornar HTTP 403 em Borderôs e Contas Financeiras. Os
+relatos de datas fora do período em T03/T04 ainda precisam ser reproduzidos
+na instância conectada. A DRE não tem valores reais homologados. Nenhuma
+dessas telas foi validada nesta atualização documental.
 
 A responsável também relata que T03/T04 continuam mostrando resultados de
 datas fora do período do painel e dados antigos. O código contém filtro
